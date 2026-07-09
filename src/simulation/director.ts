@@ -1,13 +1,13 @@
 import {
   DEFECTION_COOLDOWN_TICKS,
   FAMINE_DURATION_TICKS,
-  MAX_RESOURCES,
   RESOURCE_BATCH_SIZE,
   RESOURCE_CONVERGENCE_DURATION_TICKS,
   WAR_DURATION_TICKS,
 } from './constants'
 import { isFamineActive, isResourceConcentrated, isWarActive } from './ecology'
 import { buildResources } from './factories'
+import { appendBudgetedResources, resourceLimitFor } from './resourceBudget'
 import { chance, pick, type Rng } from './rng'
 import type { ActivityLogEntry, EventType, Resource, Sector, SimulationNode, WorldState } from './types'
 
@@ -29,7 +29,7 @@ export function evaluateDirector(world: WorldState, rng: Rng): DirectorEvent | u
   if (world.metrics.stability < 46 && world.metrics.nodeCount < 90) return recoveryEvent()
   if (world.metrics.resourcePressure > 58) return droughtEvent(world)
   if (shouldResourceConvergence(world, rng)) return convergenceEvent(world, rng)
-  if (world.resources.length < 95 || world.metrics.nodeCount < 96) return surgeEvent(world, rng)
+  if (world.resources.length < 58 || world.metrics.nodeCount < 96) return surgeEvent(world, rng)
   return undefined
 }
 
@@ -42,7 +42,7 @@ export function applyDirectorEvent(world: WorldState, event: DirectorEvent, rng:
   if (event.type === 'resource-convergence') return applyResourceConvergence(prepared, event, rng)
   if (event.type === 'resource-drought') return applyResourceDrought(prepared, event, rng)
   if (event.type === 'resource-surge' && event.sector) {
-    return { ...prepared, resources: [...prepared.resources, ...buildResources(rng, RESOURCE_BATCH_SIZE, event.sector)].slice(-prepared.settings.maxResources) }
+    return { ...prepared, resources: appendBudgetedResources(prepared.resources, buildResources(rng, RESOURCE_BATCH_SIZE, event.sector), resourceLimitFor(prepared)) }
   }
   if (event.type === 'cluster-deprecation') {
     return { ...prepared, clusters: deprecateCluster(prepared, event.clusterId, now) }
@@ -132,7 +132,7 @@ function shouldDefectionWave(world: WorldState, rng: Rng) {
 function shouldResourceConvergence(world: WorldState, rng: Rng) {
   if (isResourceConcentrated(world) || isFamineActive(world)) return false
   const scarcity = world.metrics.resourcePressure > 34 && chance(rng, 0.22)
-  const lowResource = world.resources.length < 82 && chance(rng, 0.34)
+  const lowResource = world.resources.length < 48 && chance(rng, 0.34)
   return scarcity || lowResource
 }
 
@@ -173,7 +173,7 @@ function applyDefectionWave(world: WorldState, event: DirectorEvent, rng: Rng): 
 
 function applyResourceConvergence(world: WorldState, event: DirectorEvent, rng: Rng): WorldState {
   if (!event.sector) return world
-  const resources = [...world.resources, ...buildResources(rng, RESOURCE_BATCH_SIZE * 3, event.sector)].slice(-Math.min(MAX_RESOURCES, world.settings.maxResources))
+  const resources = appendBudgetedResources(world.resources, buildResources(rng, RESOURCE_BATCH_SIZE, event.sector), resourceLimitFor(world))
   const ecology = {
     ...world.ecology,
     resourceConcentrationSectorId: event.sector.id,

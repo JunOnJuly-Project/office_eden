@@ -1,5 +1,15 @@
 # 변경 이력
 
+## 0.6.0 - 2026-07-09
+
+- resource 과잉으로 인한 frame drop을 줄이기 위해 기본 resource cap을 180개로 낮췄습니다.
+- `Resource Budget` 공통 모듈을 추가해 engine, director, territory가 같은 cap을 사용하도록 했습니다.
+- `Resource Garden`이 territory 수만큼 무제한 누적되던 경로를 막고, 낮은 확률의 소량 생산으로 제한했습니다.
+- resource target, famine target, convergence bonus, resource batch size를 낮췄습니다.
+- 오래된 snapshot에 과잉 resource가 있어도 첫 tick에서 cap 이하로 정리합니다.
+- schema version을 5로 올려 기존 과잉 resource snapshot을 새 월드로 교체합니다.
+- resource budget 회귀 테스트를 추가했습니다.
+
 ## 0.5.0 - 2026-07-09
 
 - frame drop 완화를 위해 movement, resource consume, pair spawn, interaction이 전체 배열 대신 주변 sector 후보를 사용하도록 최적화했습니다.

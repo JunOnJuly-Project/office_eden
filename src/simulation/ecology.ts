@@ -36,15 +36,15 @@ export function replicationPressureFactor(world: WorldState, projectedCount: num
 }
 
 export function resourceTargetFor(world: WorldState) {
-  const base = 56 + Math.floor(world.nodes.length * 0.16)
+  const base = 42 + Math.floor(world.nodes.length * 0.1)
   if (isFamineActive(world)) return Math.min(FAMINE_RESOURCE_TARGET, Math.max(24, Math.floor(base * 0.35)))
-  const convergenceBonus = isResourceConcentrated(world) ? 34 : 0
+  const convergenceBonus = isResourceConcentrated(world) ? 18 : 0
   return Math.min(world.settings.maxResources, base + convergenceBonus)
 }
 
 export function resourceBatchSizeFor(world: WorldState, shortage: number) {
   if (isFamineActive(world)) return Math.min(4, shortage)
-  if (isResourceConcentrated(world)) return Math.min(RESOURCE_BATCH_SIZE * 2, shortage)
+  if (isResourceConcentrated(world)) return Math.min(Math.ceil(RESOURCE_BATCH_SIZE * 1.4), shortage)
   return Math.min(RESOURCE_BATCH_SIZE, shortage)
 }
 

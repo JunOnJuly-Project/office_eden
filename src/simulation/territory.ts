@@ -1,4 +1,6 @@
 import { RESOURCE_BATCH_SIZE } from './constants'
+import { resourceTargetFor } from './ecology'
+import { appendBudgetedResources, resourceLimitFor } from './resourceBudget'
 import { spawnResourceForSector } from './resourceEcology'
 import { chance, type Rng } from './rng'
 import { getSpeciesProfile } from './species'
@@ -9,6 +11,8 @@ import type { Cluster, OccupationStyle, Sector, SimulationNode, Territory, Terri
 const CLAIM_NODE_THRESHOLD = 2
 const CONTEST_NODE_THRESHOLD = 2
 const OCCUPATION_THRESHOLD = 100
+const RESOURCE_GARDEN_CHANCE = 0.12
+const RESOURCE_GARDEN_BATCH_SIZE = 2
 
 export function updateTerritories(world: WorldState, rng: Rng): WorldState {
   let next = establishClaims(world, rng)
@@ -46,6 +50,8 @@ function establishClaims(world: WorldState, rng: Rng): WorldState {
 
 function developTerritories(world: WorldState, rng: Rng): WorldState {
   let resources = [...world.resources]
+  const resourceLimit = resourceLimitFor(world)
+  const gardenTarget = Math.min(resourceLimit, resourceTargetFor(world) + RESOURCE_BATCH_SIZE)
   const nodeUpdates = new Map<string, SimulationNode>()
   const nodeIndex = indexNodesBySector(world)
   const clusterById = new Map(world.clusters.map((cluster) => [cluster.id, cluster]))
@@ -57,8 +63,10 @@ function developTerritories(world: WorldState, rng: Rng): WorldState {
     const structures = structuresFor(level, cluster)
     const sector = sectorById.get(territory.sectorId)
     const nodes = sector ? nodeIndex.get(sector.id) ?? [] : []
-    if (sector && structures.includes('Resource Garden') && chance(rng, 0.22)) {
-      resources = [...resources, ...Array.from({ length: RESOURCE_BATCH_SIZE / 3 }, (_, index) => spawnResourceForSector(sector, rng, `TR-${world.tickCount}-${index}`))]
+    if (sector && canGrowGarden(resources.length, gardenTarget, structures, rng)) {
+      const count = Math.min(RESOURCE_GARDEN_BATCH_SIZE, gardenTarget - resources.length)
+      const grown = Array.from({ length: count }, (_, index) => spawnResourceForSector(sector, rng, `TR-${world.tickCount}-${index}`))
+      resources = appendBudgetedResources(resources, grown, resourceLimit)
     }
     applyStructureEffects(nodeUpdates, nodes, territory, structures, level)
     const occupancy = occupancyFor(nodes, territory.ownerClusterId)
@@ -78,6 +86,10 @@ function developTerritories(world: WorldState, rng: Rng): WorldState {
     return awardStructureTraits(next, owned)
   })
   return { ...world, nodes: mergeNodeUpdates(world.nodes, nodeUpdates), territories, resources, clusters }
+}
+
+function canGrowGarden(count: number, target: number, structures: TerritoryStructure[], rng: Rng) {
+  return count < target && structures.includes('Resource Garden') && chance(rng, RESOURCE_GARDEN_CHANCE)
 }
 
 function contestTerritories(world: WorldState): WorldState {

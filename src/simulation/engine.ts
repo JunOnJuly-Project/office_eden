@@ -3,7 +3,6 @@ import {
   BASE_REPLICATION_CHANCE,
   CYCLE_INTERVAL_MS,
   LOG_LIMIT,
-  MAX_RESOURCES,
   PAIR_SPAWN_COOLDOWN_TICKS,
   PAIR_SPAWN_RADIUS,
   REPLICATION_COST,
@@ -23,6 +22,7 @@ import { calculateMetrics, refreshClusters, refreshSectors } from './metrics'
 import { createMovementContext, decideMovement, type MovementContext } from './movement'
 import { applyMutations } from './mutation'
 import { appendDailySummary, updateRecords } from './records'
+import { appendBudgetedResources, enforceResourceBudget, resourceLimitFor } from './resourceBudget'
 import { getSpeciesProfile } from './species'
 import { indexNodesBySector, nearbySectors } from './spatial'
 import { updateTerritories } from './territory'
@@ -43,17 +43,19 @@ export function createInitialWorld(seed: string) {
 }
 
 export function tickWorld(world: WorldState, deltaMs: number): WorldState {
-  const rng = createSeededRng(`${world.seed}:${world.tickCount}`)
-  const moved = advanceNodes(world, rng, deltaMs / 16.67)
+  const budgeted = enforceResourceBudget(world)
+  const rng = createSeededRng(`${budgeted.seed}:${budgeted.tickCount}`)
+  const moved = advanceNodes(budgeted, rng, deltaMs / 16.67)
   const clock = advanceClock(world, deltaMs)
-  const updated = { ...world, ...moved, tickCount: world.tickCount + 1, clock }
+  const updated = { ...budgeted, ...moved, tickCount: budgeted.tickCount + 1, clock }
   const withMetrics = finalizeWorld(updated, moved.terminated, moved.replicated)
   const withLeadership = updateLeadership(withMetrics, rng)
   const withMutations = applyMutations(withLeadership, rng)
   const withTerritories = updateTerritories(withMutations, rng)
   const withInteractions = resolveInteractions(withTerritories, rng)
   const withDirector = runDirector(withInteractions, rng)
-  return trimLogs({ ...withDirector, records: updateRecords(withDirector) })
+  const withBudget = enforceResourceBudget(withDirector)
+  return trimLogs({ ...withBudget, records: updateRecords(withBudget) })
 }
 
 export function applySimulationAction(world: WorldState, action: SimulationAction): WorldState {
@@ -250,7 +252,7 @@ function replenishResources(world: WorldState, resources: Resource[], rng: Rng) 
 
   const sector = spawnSectorFor(world, rng)
   const count = resourceBatchSizeFor(world, target - resources.length)
-  return [...resources, ...buildResources(rng, count, sector)].slice(-world.settings.maxResources)
+  return appendBudgetedResources(resources, buildResources(rng, count, sector), resourceLimitFor(world))
 }
 
 function advanceClock(world: WorldState, deltaMs: number) {
@@ -284,7 +286,7 @@ function trimLogs(world: WorldState): WorldState {
 function allocateResource(world: WorldState, sectorId?: string): WorldState {
   const rng = createSeededRng(`${world.seed}:resource:${world.tickCount}`)
   const sector = sectorId ? world.sectors.find((item) => item.id === sectorId) : pick(world.sectors, rng)
-  const resources = [...world.resources, ...buildResources(rng, RESOURCE_BATCH_SIZE, sector)].slice(-MAX_RESOURCES)
+  const resources = appendBudgetedResources(world.resources, buildResources(rng, RESOURCE_BATCH_SIZE, sector), resourceLimitFor(world))
   return trimLogs({ ...world, resources, logs: [resourceLog(sector?.name ?? 'Sector 01'), ...world.logs] })
 }
 
