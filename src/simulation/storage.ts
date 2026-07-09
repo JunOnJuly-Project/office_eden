@@ -7,6 +7,7 @@ const ARCHIVE_KEY = 'office-eden:archives'
 export function loadSnapshot(): WorldState | undefined {
   const snapshot = readJson<WorldState>(SNAPSHOT_KEY)
   if (snapshot?.schemaVersion !== STORAGE_SCHEMA_VERSION) return undefined
+  if (!isDeepEcologySnapshot(snapshot)) return undefined
   return snapshot
 }
 
@@ -32,4 +33,11 @@ function writeJson(key: string, value: unknown) {
 
 function canUseStorage() {
   return typeof window !== 'undefined' && Boolean(window.localStorage)
+}
+
+function isDeepEcologySnapshot(snapshot: WorldState) {
+  return Array.isArray(snapshot.territories)
+    && snapshot.clusters.every((cluster) => Array.isArray(cluster.traitStates) && typeof cluster.speciesId === 'string')
+    && snapshot.nodes.every((node) => typeof node.isVariant === 'boolean')
+    && snapshot.resources.every((resource) => typeof resource.signalRadius === 'number')
 }

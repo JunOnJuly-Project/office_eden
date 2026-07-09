@@ -14,8 +14,14 @@ import {
 import { applyDirectorEvent, evaluateDirector } from './director'
 import { buildInitialWorld, buildResources, createChild } from './factories'
 import { distanceSquared, keepInsideWorld, normalize } from './geometry'
+import { resolveInteractions } from './interaction'
+import { updateLeadership } from './leadership'
 import { calculateMetrics, refreshClusters, refreshSectors } from './metrics'
+import { decideMovement } from './movement'
+import { applyMutations } from './mutation'
 import { appendDailySummary, updateRecords } from './records'
+import { getSpeciesProfile } from './species'
+import { updateTerritories } from './territory'
 import { chance, createSeededRng, nextRange, pick, type Rng } from './rng'
 import type { Resource, SimulationAction, SimulationNode, WorldState } from './types'
 
@@ -38,7 +44,11 @@ export function tickWorld(world: WorldState, deltaMs: number): WorldState {
   const clock = advanceClock(world, deltaMs)
   const updated = { ...world, ...moved, tickCount: world.tickCount + 1, clock }
   const withMetrics = finalizeWorld(updated, moved.terminated, moved.replicated)
-  const withDirector = runDirector(withMetrics, rng)
+  const withLeadership = updateLeadership(withMetrics, rng)
+  const withMutations = applyMutations(withLeadership, rng)
+  const withTerritories = updateTerritories(withMutations, rng)
+  const withInteractions = resolveInteractions(withTerritories, rng)
+  const withDirector = runDirector(withInteractions, rng)
   return trimLogs({ ...withDirector, records: updateRecords(withDirector) })
 }
 
@@ -56,8 +66,8 @@ function advanceNodes(world: WorldState, rng: Rng, speedMultiplier: number): Tic
   let projectedCount = world.nodes.length
 
   for (const node of world.nodes) {
-    const moved = moveNode(node, resources, rng, speedMultiplier)
-    const fed = consumeResource(moved, resources)
+    const moved = moveNode(node, world, resources, rng, speedMultiplier)
+    const fed = consumeResource(moved, world, resources)
     if (isTerminated(fed)) {
       terminated += 1
       projectedCount -= 1
@@ -75,23 +85,29 @@ function advanceNodes(world: WorldState, rng: Rng, speedMultiplier: number): Tic
   return { nodes, resources: replenishResources(world, agedResources, rng), terminated, replicated }
 }
 
-function moveNode(node: SimulationNode, resources: Resource[], rng: Rng, speedMultiplier: number): SimulationNode {
-  const target = nearestResource(node, resources)
-  const vector = target ? normalize(target.x - node.x, target.y - node.y) : drift(node, rng)
+function moveNode(node: SimulationNode, world: WorldState, resources: Resource[], rng: Rng, speedMultiplier: number): SimulationNode {
+  const decision = decideMovement(node, world, resources)
+  const vector = decision.target ? decision.vector : drift(node, rng)
   const speed = node.gene.speed * speedMultiplier
   const position = keepInsideWorld(node.x + vector.x * speed, node.y + vector.y * speed)
   const energy = node.energy - BASE_ENERGY_DRAIN * speedMultiplier * (1.2 - node.gene.efficiency)
-  return { ...node, ...position, vx: vector.x, vy: vector.y, energy, age: node.age + speedMultiplier * 16.67, state: target ? 'seek' : 'idle' }
+  return { ...node, ...position, vx: vector.x, vy: vector.y, energy, age: node.age + speedMultiplier * 16.67, state: decision.target ? 'seek' : 'idle' }
 }
 
-function consumeResource(node: SimulationNode, resources: Resource[]): SimulationNode {
+function consumeResource(node: SimulationNode, world: WorldState, resources: Resource[]): SimulationNode {
   const range = RESOURCE_CONSUME_RADIUS ** 2
   const index = resources.findIndex((resource) => distanceSquared(node.x, node.y, resource.x, resource.y) < range)
   if (index < 0) return node
 
   const [resource] = resources.splice(index, 1)
-  const bonus = resource.type === 'unstable' ? resource.amount * 1.35 : resource.amount
-  return { ...node, energy: Math.min(140, node.energy + bonus), state: 'group' }
+  const cluster = world.clusters.find((item) => item.id === node.clusterId)
+  const profile = getSpeciesProfile(cluster?.speciesId ?? '')
+  const affinity = profile.resourceAffinity[resource.type]
+  const risk = (resource.volatilityRisk || 0) * (1 - profile.riskTolerance)
+  const nutrition = resource.nutrition || resource.amount
+  const bonus = nutrition * affinity - risk * 12
+  const volatility = resource.type === 'unstable' ? node.gene.volatility * 0.04 : 0
+  return { ...node, energy: Math.min(150, node.energy + bonus), gene: { ...node.gene, volatility: Math.min(0.95, node.gene.volatility + volatility) }, state: 'group' }
 }
 
 function maybeReplicate(node: SimulationNode, world: WorldState, rng: Rng, projectedCount: number) {
@@ -103,15 +119,6 @@ function maybeReplicate(node: SimulationNode, world: WorldState, rng: Rng, proje
   const child = createChild(node, rng, childId)
   const parent = { ...node, energy: node.energy - REPLICATION_COST, childIds: [...node.childIds, child.id] }
   return { parent, node: child }
-}
-
-function nearestResource(node: SimulationNode, resources: Resource[]) {
-  const vision = node.gene.vision ** 2
-  return resources.reduce<Resource | undefined>((nearest, resource) => {
-    const current = distanceSquared(node.x, node.y, resource.x, resource.y)
-    const previous = nearest ? distanceSquared(node.x, node.y, nearest.x, nearest.y) : Number.POSITIVE_INFINITY
-    return current < vision && current < previous ? resource : nearest
-  }, undefined)
 }
 
 function drift(node: SimulationNode, rng: Rng) {

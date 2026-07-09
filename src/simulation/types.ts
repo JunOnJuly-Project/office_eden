@@ -1,6 +1,24 @@
 export type NodeState = 'idle' | 'seek' | 'replicate' | 'avoid' | 'group' | 'decay'
 export type ResourceType = 'normal' | 'dense' | 'unstable' | 'rare'
-export type ClusterTrait = 'Stable' | 'Volatile' | 'Efficient' | 'Quiet'
+export type TraitSource = 'native' | 'learned' | 'absorbed' | 'allied' | 'hybrid' | 'corrupted' | 'dormant'
+export type MovementStyle = 'rally' | 'efficient' | 'peripheral' | 'signal' | 'raid' | 'quiet' | 'long-range' | 'adaptive'
+export type MutationKind =
+  | 'spontaneous'
+  | 'resource-induced'
+  | 'sector-induced'
+  | 'leader-induced'
+  | 'absorption-induced'
+  | 'alliance-induced'
+  | 'crisis-induced'
+export type TerritoryStructure =
+  | 'Signal Anchor'
+  | 'Resource Garden'
+  | 'Recovery Buffer'
+  | 'Nursery Field'
+  | 'Watchline'
+  | 'Exchange Zone'
+  | 'Archive Cache'
+  | 'Mutation Site'
 export type SystemLoad = 'Low' | 'Medium' | 'High' | 'Overload'
 export type SimulationMode = 'dashboard' | 'mini'
 export type EventType =
@@ -9,6 +27,16 @@ export type EventType =
   | 'cluster-deprecation'
   | 'dominant-cluster'
   | 'recovery-window'
+  | 'lead-succession'
+  | 'variant-detected'
+  | 'assimilation-wave'
+  | 'trait-fusion'
+  | 'territory-claim'
+  | 'territory-contested'
+  | 'territory-shift'
+  | 'alliance-formed'
+  | 'raid-detected'
+  | 'absorption-detected'
 
 export type NodeGene = {
   speed: number
@@ -38,19 +66,79 @@ export type SimulationNode = {
   gene: NodeGene
   parentIds: string[]
   childIds: string[]
+  isVariant: boolean
+  variantProfile?: MutationProfile
+  leadership: number
+  influenceRadius: number
   lastEventAt?: number
+}
+
+export type SpeciesTraitState = {
+  id: string
+  label: string
+  level: number
+  xp: number
+  stability: number
+  source: TraitSource
+  lineage: string[]
+  contamination: number
+  dormant: boolean
+}
+
+export type MutationProfile = {
+  id: string
+  kind: MutationKind
+  label: string
+  traitIds: string[]
+  intensity: number
+  assimilationRate: number
+}
+
+export type VariantLineage = {
+  id: string
+  mutationId: string
+  label: string
+  bornAt: number
+  population: number
+  traitIds: string[]
+  leadNodeId?: string
+}
+
+export type ClusterRelation = {
+  clusterId: string
+  affinity: number
+  trust: number
+  pressure: number
+  pact?: 'resource-sharing' | 'buffer-zone' | 'recovery-pact'
+}
+
+export type LeadNodeProfile = {
+  nodeId: string
+  score: number
+  since: number
+  reason: string
 }
 
 export type Cluster = {
   id: string
   code: string
   color: string
+  speciesId: string
+  profileName: string
   bornAt: number
   deprecatedAt?: number
   population: number
   peakPopulation: number
   averageGene: NodeGene
-  traits: ClusterTrait[]
+  traitStates: SpeciesTraitState[]
+  leadNodeId?: string
+  leadProfile?: LeadNodeProfile
+  variantLineages: VariantLineage[]
+  relations: ClusterRelation[]
+  speciesMomentum: number
+  territoryIds: string[]
+  behaviorTags: string[]
+  behaviorStats: Record<string, number>
   dominantSectors: string[]
   ancestorClusterId?: string
   history: string[]
@@ -63,6 +151,10 @@ export type Resource = {
   amount: number
   type: ResourceType
   decayRate: number
+  signalRadius: number
+  nutrition: number
+  volatilityRisk: number
+  affinityTags: string[]
 }
 
 export type Sector = {
@@ -76,6 +168,33 @@ export type Sector = {
   resourceDensity: number
   stability: number
   anomalyRisk: number
+  territoryId?: string
+  resourceClimate: ResourceType
+  preferredResourceTypes: ResourceType[]
+  ambientRisk: number
+}
+
+export type Territory = {
+  id: string
+  ownerClusterId: string
+  sectorId: string
+  influence: number
+  level: number
+  stability: number
+  prosperity: number
+  resourceBias: ResourceType[]
+  defense: number
+  contestedBy: string[]
+  structures: TerritoryStructure[]
+}
+
+export type InteractionOutcome = {
+  type: 'raid' | 'absorption' | 'alliance' | 'avoidance' | 'occupation-pressure'
+  sourceClusterId: string
+  targetClusterId: string
+  sectorId: string
+  intensity: number
+  traitIds: string[]
 }
 
 export type Metrics = {
@@ -138,6 +257,7 @@ export type WorldState = {
   clusters: Cluster[]
   resources: Resource[]
   sectors: Sector[]
+  territories: Territory[]
   logs: ActivityLogEntry[]
   metrics: Metrics
   records: Records

@@ -1,4 +1,5 @@
 import type { Metrics } from '../simulation/types'
+import { dominantTraits } from '../simulation/traits'
 import { useSimulationStore } from '../store/simulationStore'
 
 const metricLabels = [
@@ -12,6 +13,7 @@ const metricLabels = [
 export function MetricsPanel() {
   const metrics = useSimulationStore((state) => state.world.metrics)
   const records = useSimulationStore((state) => state.world.records)
+  const clusters = useSimulationStore((state) => state.world.clusters)
 
   return (
     <aside className="metrics-panel" aria-label="System metrics">
@@ -28,6 +30,22 @@ export function MetricsPanel() {
         <Record label="Longest Active Node" value={records.longestActiveNode?.nodeId ?? '-'} />
         <Record label="Quiet Champion" value={records.quietChampion?.clusterCode ?? '-'} />
         <Record label="Most Resilient" value={records.mostResilientCluster?.clusterCode ?? '-'} />
+      </div>
+      <div className="cluster-signals" aria-label="Cluster Signals">
+        <div className="section-heading">
+          <h2>Cluster Signals</h2>
+          <span>Lead / Trait / Claim</span>
+        </div>
+        {clusters.map((cluster) => (
+          <div className="signal-row" key={cluster.id}>
+            <span className="swatch" style={{ background: cluster.color }} />
+            <span>{cluster.code}</span>
+            <strong>{dominantTraits(cluster, 1)[0]?.label ?? cluster.behaviorTags?.[0]}</strong>
+            <em>{cluster.leadNodeId ?? '-'}</em>
+            <small>{(cluster.territoryIds ?? []).length > 0 ? `T${cluster.territoryIds.length}` : 'open'}</small>
+            <small>{(cluster.variantLineages ?? []).length > 0 ? 'variant' : 'base'}</small>
+          </div>
+        ))}
       </div>
     </aside>
   )

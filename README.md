@@ -1,6 +1,8 @@
 # Office Eden
 
-Office Eden은 업무 화면 한켠에 켜둘 수 있는 미니멀 픽셀 기반 자율 노드 시뮬레이션입니다. Canvas 위의 작은 Node들이 Resource를 찾고, Replication과 Termination을 반복하며, Director가 상태 기반 이벤트를 Activity Log로 남깁니다.
+Office Eden은 업무 화면 한쪽에 켜둘 수 있는 미니멀 자율 생태계 시뮬레이션입니다. 작은 Node들이 Resource를 찾고, 복제하고, 사라지며 Cluster 단위의 습성과 기록을 남깁니다.
+
+현재 버전은 Deep Ecology 단계입니다. 8개 종족은 서로 다른 먹이 선호, 이동 성향, 사회성, 충돌 성향, 돌연변이 성향을 가지며 Lead Node, 돌연변이, trait 융화/오염, 영토 claim/contest 이벤트가 시뮬레이션에 반영됩니다.
 
 ## 실행
 
@@ -9,22 +11,41 @@ npm install
 npm run dev
 ```
 
+브라우저에서 `http://127.0.0.1:5173/`을 엽니다. 화면의 `Mini` 버튼으로 작은 위젯 모드처럼 볼 수 있습니다.
+
+## Tauri 위젯
+
+Tauri 데스크톱 창은 기본 `320x520` 크기의 작은 위젯 앱으로 설정되어 있습니다.
+
+```bash
+npm run tauri:dev
+npm run tauri:build
+```
+
+Tauri 실행에는 Rust와 Cargo가 필요합니다. 현재 세션에서는 `cargo`가 설치되어 있지 않아 `npm run tauri:dev` 런타임 확인은 완료하지 못했습니다.
+
 ## 검증
 
 ```bash
 npm test -- --run
 npm run build
+npm run lint
 ```
 
-## 현재 MVP
+## 주요 기능
 
-- Dashboard Mode: Pixel Field, Metrics, Activity Log
-- Mini Widget Mode: 업무 화면 한켠에 둘 수 있는 축소 모드
-- SimulationEngine: Node 이동, Resource 섭취, Replication, Termination
-- Director v1: Resource Surge, Resource Drought, Cluster Deprecation, Dominant Cluster, Recovery Window
-- Records: Daily Summary, Longest Active Node, Quiet Champion, Most Resilient Cluster
-- Persistence: LocalStorage snapshot/archive
+- Canvas 기반 Pixel Field와 영토 tint 표시
+- Dashboard Mode와 Mini Widget Mode
+- 8개 `SpeciesProfile`: Blue, Olive, Amber, Violet, Rose, Teal, Slate, Khaki
+- Cluster별 Lead Node 선출, 승계 기록, variant Lead 동화 파동
+- Trait XP, level, stability, contamination, dormant 상태
+- 돌연변이 lineage와 종족 일부 동화
+- 영토 claim, 발전, resource garden, contested sector 이벤트
+- 먹이 선호, signal radius, 영토 소유권, Lead influence를 반영한 resource scoring
+- LocalStorage snapshot/archive, schema version 2
 
-## 재개 문서
+## 문서
 
-다른 PC나 세션에서 이어받을 때는 [HANDOFF.md](./HANDOFF.md)를 먼저 확인합니다.
+- 이어받기 문서: [HANDOFF.md](./HANDOFF.md)
+- MVP 계획: [docs/plans/office-eden-mvp-plan.md](./docs/plans/office-eden-mvp-plan.md)
+- Deep Ecology 계획: [docs/plans/office-eden-deep-ecology-plan.md](./docs/plans/office-eden-deep-ecology-plan.md)

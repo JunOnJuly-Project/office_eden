@@ -10,8 +10,8 @@ export function ActivityLog() {
         <span>{logs.length} retained</span>
       </div>
       <ol className="log-list">
-        {logs.map((log) => (
-          <li key={log.id}>
+        {logs.map((log, index) => (
+          <li key={`${log.id}-${index}`}>
             <time>{formatTime(log.at)}</time>
             <span>{log.message}</span>
           </li>

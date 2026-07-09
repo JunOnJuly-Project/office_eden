@@ -1,6 +1,7 @@
 import { create } from 'zustand'
 import { DEFAULT_SEED } from '../simulation/constants'
 import { applySimulationAction, createInitialWorld, tickWorld } from '../simulation/engine'
+import { defaultModeForRuntime } from '../simulation/runtime'
 import { archiveSnapshot, loadSnapshot, saveSnapshot } from '../simulation/storage'
 import type { SimulationAction, SimulationMode, WorldState } from '../simulation/types'
 
@@ -17,15 +18,16 @@ type SimulationStore = {
 }
 
 const initialWorld = loadSnapshot() ?? createInitialWorld(DEFAULT_SEED)
+const initialMode = defaultModeForRuntime()
 
 export const useSimulationStore = create<SimulationStore>((set, get) => ({
-  world: initialWorld,
-  mode: initialWorld.settings.mode,
+  world: { ...initialWorld, settings: { ...initialWorld.settings, mode: initialMode } },
+  mode: initialMode,
   isRunning: true,
   start: () => set({ isRunning: true }),
   pause: () => set({ isRunning: false }),
   setMode: (mode) => setMode(mode, set, get),
-  resetWorkday: () => set({ world: createInitialWorld(DEFAULT_SEED) }),
+  resetWorkday: () => resetWorkday(set),
   tick: (deltaMs) => setTick(deltaMs, set, get),
   applyAction: (action) => setAction(action, set, get),
 }))
@@ -60,4 +62,12 @@ function setAction(
   if (action.type === 'archive-snapshot') archiveSnapshot(world)
   saveSnapshot(world)
   set({ world })
+}
+
+function resetWorkday(set: (value: Partial<SimulationStore>) => void) {
+  const mode = defaultModeForRuntime()
+  const freshWorld = createInitialWorld(DEFAULT_SEED)
+  const world = { ...freshWorld, settings: { ...freshWorld.settings, mode } }
+  saveSnapshot(world)
+  set({ world, mode })
 }

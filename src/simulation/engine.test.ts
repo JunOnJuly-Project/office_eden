@@ -14,7 +14,18 @@ describe('SimulationEngine', () => {
   it('가까운 resource를 섭취하면 energy가 증가하고 resource가 제거된다', () => {
     const world = createInitialWorld('consume')
     const node = { ...world.nodes[0], x: 100, y: 100, energy: 20, age: 0 }
-    const resource = { id: 'R-test', x: 101, y: 101, amount: 30, type: 'normal' as const, decayRate: 0 }
+    const resource = {
+      id: 'R-test',
+      x: 101,
+      y: 101,
+      amount: 30,
+      type: 'normal' as const,
+      decayRate: 0,
+      signalRadius: 48,
+      nutrition: 30,
+      volatilityRisk: 0,
+      affinityTags: ['stable'],
+    }
     const next = tickWorld({ ...world, nodes: [node], resources: [resource] }, 33)
 
     expect(next.nodes[0]?.energy).toBeGreaterThan(node.energy)

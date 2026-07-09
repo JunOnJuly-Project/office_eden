@@ -39,7 +39,7 @@ function longestNode(world: WorldState) {
 
 function quietChampion(world: WorldState) {
   const quiet = world.clusters
-    .filter((cluster) => cluster.traits.includes('Quiet'))
+    .filter((cluster) => (cluster.traitStates ?? []).some((trait) => trait.label === 'Ghosting' || trait.label === 'Silent Pressure'))
     .sort((a, b) => b.peakPopulation - a.peakPopulation)[0]
   if (!quiet) return world.records.quietChampion
   return { clusterCode: quiet.code, cycles: world.clock.cycle }

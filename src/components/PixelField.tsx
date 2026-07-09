@@ -56,6 +56,7 @@ function drawWorld(canvas: HTMLCanvasElement | null, world: WorldState, size: { 
   context.setTransform(ratio, 0, 0, ratio, 0, 0)
   paintBackground(context, size)
   world.sectors.forEach((sector) => paintSector(context, sector, size))
+  ;(world.territories ?? []).forEach((territory) => paintTerritory(context, world, territory, size))
   world.resources.forEach((resource) => paintResource(context, resource, size))
   world.nodes.forEach((node) => paintNode(context, node, size))
 }
@@ -72,9 +73,23 @@ function paintSector(context: CanvasRenderingContext2D, sector: Sector, size: { 
   context.strokeRect(x, y, scaleX(sector.width, size.width), scaleY(sector.height, size.height))
 }
 
+function paintTerritory(
+  context: CanvasRenderingContext2D,
+  world: WorldState,
+  territory: WorldState['territories'][number],
+  size: { width: number; height: number },
+) {
+  const sector = world.sectors.find((item) => item.id === territory.sectorId)
+  const cluster = world.clusters.find((item) => item.id === territory.ownerClusterId)
+  if (!sector || !cluster) return
+  context.fillStyle = withAlpha(cluster.color, 0.08 + territory.level * 0.015)
+  context.fillRect(scaleX(sector.x, size.width), scaleY(sector.y, size.height), scaleX(sector.width, size.width), scaleY(sector.height, size.height))
+}
+
 function paintResource(context: CanvasRenderingContext2D, resource: Resource, size: { width: number; height: number }) {
-  context.fillStyle = resource.type === 'rare' ? 'rgba(165, 123, 36, 0.54)' : 'rgba(90, 125, 106, 0.28)'
-  context.fillRect(scaleX(resource.x, size.width), scaleY(resource.y, size.height), 1.5, 1.5)
+  context.fillStyle = colorForResource(resource)
+  const sizePx = resource.type === 'dense' ? 2.2 : resource.type === 'rare' ? 2 : 1.5
+  context.fillRect(scaleX(resource.x, size.width), scaleY(resource.y, size.height), sizePx, sizePx)
 }
 
 function paintNode(context: CanvasRenderingContext2D, node: SimulationNode, size: { width: number; height: number }) {
@@ -100,4 +115,11 @@ function withAlpha(color: string, alpha: number) {
   const green = Number.parseInt(color.slice(3, 5), 16)
   const blue = Number.parseInt(color.slice(5, 7), 16)
   return `rgba(${red}, ${green}, ${blue}, ${alpha})`
+}
+
+function colorForResource(resource: Resource) {
+  if (resource.type === 'rare') return 'rgba(165, 123, 36, 0.58)'
+  if (resource.type === 'unstable') return 'rgba(150, 104, 82, 0.48)'
+  if (resource.type === 'dense') return 'rgba(78, 118, 96, 0.42)'
+  return 'rgba(90, 125, 106, 0.26)'
 }

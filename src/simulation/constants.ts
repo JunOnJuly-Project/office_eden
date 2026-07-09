@@ -19,7 +19,7 @@ export const REPLICATION_COST = 38
 export const BASE_REPLICATION_CHANCE = 0.16
 export const BASE_ENERGY_DRAIN = 0.06
 export const RESOURCE_BATCH_SIZE = 18
-export const STORAGE_SCHEMA_VERSION = 1
+export const STORAGE_SCHEMA_VERSION = 2
 
 export const CLUSTER_COLORS = [
   '#5b7f95',

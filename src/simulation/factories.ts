@@ -1,6 +1,4 @@
 import {
-  CLUSTER_COLORS,
-  INITIAL_CLUSTER_COUNT,
   INITIAL_NODE_COUNT,
   INITIAL_RESOURCE_COUNT,
   MAX_NODES,
@@ -11,16 +9,19 @@ import {
   WORLD_HEIGHT,
   WORLD_WIDTH,
 } from './constants'
+import { climateForSector, enrichResource, spawnResourceForSector } from './resourceEcology'
 import { nextInt, nextRange, pick, type Rng } from './rng'
+import { createNativeTrait, SPECIES_PROFILES, type SpeciesProfile } from './species'
 import type { Cluster, NodeGene, Resource, ResourceType, Sector, SimulationNode, WorldState } from './types'
 import { emptyMetrics } from './types'
 
 const RESOURCE_TYPES: ResourceType[] = ['normal', 'normal', 'dense', 'unstable', 'rare']
 
 export function buildInitialWorld(seed: string, rng: Rng): WorldState {
+  const sectors = buildSectors()
   const clusters = buildClusters(rng)
   const nodes = buildNodes(clusters, rng)
-  const resources = buildResources(rng, INITIAL_RESOURCE_COUNT)
+  const resources = buildResources(rng, INITIAL_RESOURCE_COUNT, sectors)
   const now = Date.now()
 
   return {
@@ -30,7 +31,8 @@ export function buildInitialWorld(seed: string, rng: Rng): WorldState {
     nodes,
     clusters,
     resources,
-    sectors: buildSectors(),
+    sectors,
+    territories: [],
     logs: [systemLog(now, 'Boot phase initialized.')],
     metrics: emptyMetrics,
     records: { dailySummaries: [] },
@@ -39,22 +41,29 @@ export function buildInitialWorld(seed: string, rng: Rng): WorldState {
   }
 }
 
-export function buildResources(rng: Rng, count: number, sector?: Sector) {
-  return Array.from({ length: count }, (_, index) => buildResource(`R-${Date.now()}-${index}`, rng, sector))
+export function buildResources(rng: Rng, count: number, sectorOrSectors?: Sector | Sector[]) {
+  return Array.from({ length: count }, (_, index) => {
+    const sector = Array.isArray(sectorOrSectors) ? pick(sectorOrSectors, rng) : sectorOrSectors
+    return sector ? spawnResourceForSector(sector, rng, `R-${Date.now()}-${index}`) : buildResource(`R-${Date.now()}-${index}`, rng)
+  })
 }
 
 export function buildResource(id: string, rng: Rng, sector?: Sector): Resource {
   const type = pick(RESOURCE_TYPES, rng)
   const area = sector ?? { x: 0, y: 0, width: WORLD_WIDTH, height: WORLD_HEIGHT }
 
-  return {
+  return enrichResource({
     id,
     type,
     x: nextRange(rng, area.x, area.x + area.width),
     y: nextRange(rng, area.y, area.y + area.height),
     amount: type === 'dense' ? nextRange(rng, 22, 38) : nextRange(rng, 10, 24),
     decayRate: type === 'unstable' ? 0.012 : 0.004,
-  }
+    signalRadius: 0,
+    nutrition: 0,
+    volatilityRisk: 0,
+    affinityTags: [],
+  })
 }
 
 export function buildSectors(): Sector[] {
@@ -114,10 +123,7 @@ export function mutateGene(gene: NodeGene, rng: Rng, amount: number): NodeGene {
 }
 
 function buildClusters(rng: Rng): Cluster[] {
-  return Array.from({ length: INITIAL_CLUSTER_COUNT }, (_, index) => {
-    const gene = mutateGene(baselineGene(), rng, 0.24)
-    return createCluster(index, gene)
-  })
+  return SPECIES_PROFILES.map((profile, index) => createCluster(index, profile, mutateGene(profile.baseGene, rng, 0.05)))
 }
 
 function buildNodes(clusters: Cluster[], rng: Rng): SimulationNode[] {
@@ -127,16 +133,24 @@ function buildNodes(clusters: Cluster[], rng: Rng): SimulationNode[] {
   })
 }
 
-function createCluster(index: number, gene: NodeGene): Cluster {
+function createCluster(index: number, profile: SpeciesProfile, gene: NodeGene): Cluster {
   return {
     id: `C-${index + 1}`,
-    code: `${String.fromCharCode(65 + index)}-${String(index + 1).padStart(2, '0')}`,
-    color: CLUSTER_COLORS[index % CLUSTER_COLORS.length],
+    code: profile.code,
+    color: profile.color,
+    speciesId: profile.id,
+    profileName: profile.name,
     bornAt: Date.now(),
     population: 0,
     peakPopulation: 0,
     averageGene: gene,
-    traits: [],
+    traitStates: profile.nativeTraits.map((trait) => createNativeTrait(trait)),
+    variantLineages: [],
+    relations: [],
+    speciesMomentum: 0,
+    territoryIds: [],
+    behaviorTags: profile.behaviorTags,
+    behaviorStats: {},
     dominantSectors: [],
     history: [],
   }
@@ -158,10 +172,14 @@ function createNode(id: string, cluster: Cluster, rng: Rng, generation: number):
     gene: mutateGene(cluster.averageGene, rng, 0.12),
     parentIds: [],
     childIds: [],
+    isVariant: false,
+    leadership: nextRange(rng, 0.08, 0.28),
+    influenceRadius: 24,
   }
 }
 
 function createSector(index: number, col: number, row: number, width: number, height: number): Sector {
+  const climate = climateForSector(index)
   return {
     id: `S-${index + 1}`,
     name: `Sector ${String(index + 1).padStart(2, '0')}`,
@@ -173,6 +191,9 @@ function createSector(index: number, col: number, row: number, width: number, he
     resourceDensity: 0,
     stability: 100,
     anomalyRisk: 0,
+    resourceClimate: climate.climate,
+    preferredResourceTypes: climate.preferred,
+    ambientRisk: climate.risk,
   }
 }
 

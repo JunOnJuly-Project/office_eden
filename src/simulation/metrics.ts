@@ -1,4 +1,5 @@
 import type { Cluster, Metrics, Sector, SimulationNode, WorldState } from './types'
+import { awardTraitXp } from './traits'
 
 export function calculateMetrics(world: WorldState, terminated: number, replicated: number): Metrics {
   const activeClusters = world.clusters.filter((cluster) => cluster.population > 0)
@@ -27,7 +28,8 @@ export function refreshClusters(world: WorldState): Cluster[] {
   return world.clusters.map((cluster) => {
     const nodes = world.nodes.filter((node) => node.clusterId === cluster.id)
     const peakPopulation = Math.max(cluster.peakPopulation, nodes.length)
-    return { ...cluster, population: nodes.length, peakPopulation, traits: traitsFor(cluster, nodes) }
+    const dominantSectors = dominantSectorsFor(world, nodes)
+    return traitsFor({ ...cluster, population: nodes.length, peakPopulation, dominantSectors }, nodes)
   })
 }
 
@@ -74,12 +76,12 @@ function loadFrom(nodeCount: number, pressureValue: number) {
 }
 
 function traitsFor(cluster: Cluster, nodes: SimulationNode[]) {
-  const traits = new Set(cluster.traits)
-  if (nodes.length > 0 && average(nodes.map((node) => node.gene.efficiency)) > 0.76) traits.add('Efficient')
-  if (nodes.length > 0 && average(nodes.map((node) => node.gene.volatility)) > 0.58) traits.add('Volatile')
-  if (cluster.peakPopulation > 80 && nodes.length > 30) traits.add('Stable')
-  if (cluster.peakPopulation > 12 && nodes.length < 18) traits.add('Quiet')
-  return Array.from(traits)
+  let next = cluster
+  if (nodes.length > 0 && average(nodes.map((node) => node.gene.efficiency)) > 0.76) next = awardTraitXp(next, 'Low Resource Efficiency', 1, 'learned')
+  if (nodes.length > 0 && average(nodes.map((node) => node.gene.volatility)) > 0.58) next = awardTraitXp(next, 'Variant Drift', 1, 'learned')
+  if (cluster.peakPopulation > 80 && nodes.length > 30) next = awardTraitXp(next, 'Crisis Memory', 1, 'learned')
+  if (cluster.peakPopulation > 12 && nodes.length < 18) next = awardTraitXp(next, 'Ghosting', 1, 'learned')
+  return next
 }
 
 function average(values: number[]) {
@@ -88,4 +90,16 @@ function average(values: number[]) {
 
 function contains(sector: Sector, x: number, y: number) {
   return x >= sector.x && x <= sector.x + sector.width && y >= sector.y && y <= sector.y + sector.height
+}
+
+function dominantSectorsFor(world: WorldState, nodes: SimulationNode[]) {
+  return world.sectors
+    .map((sector) => ({
+      sectorId: sector.id,
+      count: nodes.filter((node) => contains(sector, node.x, node.y)).length,
+    }))
+    .filter((entry) => entry.count >= 5)
+    .sort((a, b) => b.count - a.count)
+    .slice(0, 2)
+    .map((entry) => entry.sectorId)
 }
