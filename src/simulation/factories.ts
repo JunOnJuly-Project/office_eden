@@ -33,6 +33,7 @@ export function buildInitialWorld(seed: string, rng: Rng): WorldState {
     resources,
     sectors,
     territories: [],
+    ecology: { famineUntilTick: 0, warUntilTick: 0, concentrationUntilTick: 0 },
     logs: [systemLog(now, 'Boot phase initialized.')],
     metrics: emptyMetrics,
     records: { dailySummaries: [] },
@@ -182,7 +183,7 @@ function createSector(index: number, col: number, row: number, width: number, he
   const climate = climateForSector(index)
   return {
     id: `S-${index + 1}`,
-    name: `Sector ${String(index + 1).padStart(2, '0')}`,
+    name: `Sector ${String(index + 1).padStart(3, '0')}`,
     x: col * width,
     y: row * height,
     width,

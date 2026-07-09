@@ -58,7 +58,9 @@ function drawWorld(canvas: HTMLCanvasElement | null, world: WorldState, size: { 
   world.sectors.forEach((sector) => paintSector(context, sector, size))
   ;(world.territories ?? []).forEach((territory) => paintTerritory(context, world, territory, size))
   world.resources.forEach((resource) => paintResource(context, resource, size))
-  world.nodes.forEach((node) => paintNode(context, node, size))
+  const leadIds = new Set(world.clusters.map((cluster) => cluster.leadNodeId).filter(Boolean))
+  world.nodes.filter((node) => !leadIds.has(node.id)).forEach((node) => paintNode(context, node, size, false))
+  world.nodes.filter((node) => leadIds.has(node.id)).forEach((node) => paintNode(context, node, size, true))
 }
 
 function paintBackground(context: CanvasRenderingContext2D, size: { width: number; height: number }) {
@@ -69,7 +71,7 @@ function paintBackground(context: CanvasRenderingContext2D, size: { width: numbe
 function paintSector(context: CanvasRenderingContext2D, sector: Sector, size: { width: number; height: number }) {
   const x = scaleX(sector.x, size.width)
   const y = scaleY(sector.y, size.height)
-  context.strokeStyle = 'rgba(80, 95, 105, 0.12)'
+  context.strokeStyle = 'rgba(80, 95, 105, 0.055)'
   context.strokeRect(x, y, scaleX(sector.width, size.width), scaleY(sector.height, size.height))
 }
 
@@ -92,10 +94,11 @@ function paintResource(context: CanvasRenderingContext2D, resource: Resource, si
   context.fillRect(scaleX(resource.x, size.width), scaleY(resource.y, size.height), sizePx, sizePx)
 }
 
-function paintNode(context: CanvasRenderingContext2D, node: SimulationNode, size: { width: number; height: number }) {
+function paintNode(context: CanvasRenderingContext2D, node: SimulationNode, size: { width: number; height: number }, isLead: boolean) {
   const alpha = node.state === 'decay' ? 0.25 : 0.78
   context.fillStyle = withAlpha(node.color, alpha)
-  context.fillRect(scaleX(node.x, size.width), scaleY(node.y, size.height), nodeSize(node), nodeSize(node))
+  const pixelSize = nodeSize(node, isLead)
+  context.fillRect(scaleX(node.x, size.width), scaleY(node.y, size.height), pixelSize, pixelSize)
 }
 
 function scaleX(value: number, width: number) {
@@ -106,7 +109,8 @@ function scaleY(value: number, height: number) {
   return (value / WORLD_HEIGHT) * height
 }
 
-function nodeSize(node: SimulationNode) {
+function nodeSize(node: SimulationNode, isLead: boolean) {
+  if (isLead) return node.isVariant ? 6 : 5
   return node.energy > 70 ? 3 : 2
 }
 

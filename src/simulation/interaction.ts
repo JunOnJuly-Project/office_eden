@@ -60,7 +60,7 @@ function applyOutcome(cluster: WorldState['clusters'][number], outcome: Interact
 function clustersInSector(world: WorldState, sector: Sector) {
   const counts = new Map<string, number>()
   world.nodes.filter((node) => contains(sector, node)).forEach((node) => counts.set(node.clusterId, (counts.get(node.clusterId) ?? 0) + 1))
-  return [...counts.entries()].map(([clusterId, count]) => ({ clusterId, count })).filter((group) => group.count >= 5).sort((a, b) => b.count - a.count)
+  return [...counts.entries()].map(([clusterId, count]) => ({ clusterId, count })).filter((group) => group.count >= 2).sort((a, b) => b.count - a.count)
 }
 
 function contains(sector: Sector, node: SimulationNode) {

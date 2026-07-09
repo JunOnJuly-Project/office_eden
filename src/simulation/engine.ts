@@ -12,6 +12,7 @@ import {
   WORLD_WIDTH,
 } from './constants'
 import { applyDirectorEvent, evaluateDirector } from './director'
+import { energyDrainMultiplier, replicationPressureFactor, resourceBatchSizeFor, resourceTargetFor, spawnSectorFor } from './ecology'
 import { buildInitialWorld, buildResources, createChild } from './factories'
 import { distanceSquared, keepInsideWorld, normalize } from './geometry'
 import { resolveInteractions } from './interaction'
@@ -90,7 +91,8 @@ function moveNode(node: SimulationNode, world: WorldState, resources: Resource[]
   const vector = decision.target ? decision.vector : drift(node, rng)
   const speed = node.gene.speed * speedMultiplier
   const position = keepInsideWorld(node.x + vector.x * speed, node.y + vector.y * speed)
-  const energy = node.energy - BASE_ENERGY_DRAIN * speedMultiplier * (1.2 - node.gene.efficiency)
+  const drain = BASE_ENERGY_DRAIN * speedMultiplier * energyDrainMultiplier(world)
+  const energy = node.energy - drain * (1.2 - node.gene.efficiency)
   return { ...node, ...position, vx: vector.x, vy: vector.y, energy, age: node.age + speedMultiplier * 16.67, state: decision.target ? 'seek' : 'idle' }
 }
 
@@ -112,7 +114,8 @@ function consumeResource(node: SimulationNode, world: WorldState, resources: Res
 
 function maybeReplicate(node: SimulationNode, world: WorldState, rng: Rng, projectedCount: number) {
   const canReplicate = node.energy >= REPLICATION_ENERGY && projectedCount < world.settings.maxNodes
-  const shouldReplicate = canReplicate && chance(rng, node.gene.replication * BASE_REPLICATION_CHANCE)
+  const pressureFactor = replicationPressureFactor(world, projectedCount)
+  const shouldReplicate = canReplicate && chance(rng, node.gene.replication * BASE_REPLICATION_CHANCE * pressureFactor)
   if (!shouldReplicate) return { parent: node }
 
   const childId = `N-${world.tickCount}-${node.id}-${Math.floor(rng() * 10_000)}`
@@ -140,11 +143,11 @@ function ageResources(resources: Resource[], speedMultiplier: number) {
 }
 
 function replenishResources(world: WorldState, resources: Resource[], rng: Rng) {
-  const target = Math.min(world.settings.maxResources, 110 + Math.floor(world.nodes.length * 0.35))
+  const target = resourceTargetFor(world)
   if (resources.length >= target) return resources
 
-  const sector = pick(world.sectors, rng)
-  const count = Math.min(RESOURCE_BATCH_SIZE, target - resources.length)
+  const sector = spawnSectorFor(world, rng)
+  const count = resourceBatchSizeFor(world, target - resources.length)
   return [...resources, ...buildResources(rng, count, sector)].slice(-world.settings.maxResources)
 }
 

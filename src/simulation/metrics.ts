@@ -1,3 +1,4 @@
+import { WORLD_HEIGHT, WORLD_WIDTH } from './constants'
 import type { Cluster, Metrics, Sector, SimulationNode, WorldState } from './types'
 import { awardTraitXp } from './traits'
 
@@ -37,8 +38,11 @@ export function refreshSectors(world: WorldState): Sector[] {
   return world.sectors.map((sector) => {
     const nodes = world.nodes.filter((node) => contains(sector, node.x, node.y))
     const resources = world.resources.filter((resource) => contains(sector, resource.x, resource.y))
-    const nodeDensity = nodes.length / 80
-    const resourceDensity = resources.length / 50
+    const areaShare = (sector.width * sector.height) / (WORLD_WIDTH * WORLD_HEIGHT)
+    const expectedNodes = Math.max(1, world.nodes.length * areaShare)
+    const expectedResources = Math.max(1, world.resources.length * areaShare)
+    const nodeDensity = nodes.length / expectedNodes
+    const resourceDensity = resources.length / expectedResources
     const stability = Math.max(0, 100 - nodeDensity * 18 + resourceDensity * 8)
     return { ...sector, nodeDensity, resourceDensity, stability, anomalyRisk: 100 - stability }
   })
@@ -98,7 +102,7 @@ function dominantSectorsFor(world: WorldState, nodes: SimulationNode[]) {
       sectorId: sector.id,
       count: nodes.filter((node) => contains(sector, node.x, node.y)).length,
     }))
-    .filter((entry) => entry.count >= 5)
+    .filter((entry) => entry.count >= 2)
     .sort((a, b) => b.count - a.count)
     .slice(0, 2)
     .map((entry) => entry.sectorId)

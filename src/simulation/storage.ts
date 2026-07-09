@@ -1,4 +1,4 @@
-import { STORAGE_SCHEMA_VERSION } from './constants'
+import { SECTOR_COLUMNS, SECTOR_ROWS, STORAGE_SCHEMA_VERSION } from './constants'
 import type { WorldState } from './types'
 
 const SNAPSHOT_KEY = 'office-eden:snapshot'
@@ -37,6 +37,8 @@ function canUseStorage() {
 
 function isDeepEcologySnapshot(snapshot: WorldState) {
   return Array.isArray(snapshot.territories)
+    && typeof snapshot.ecology?.famineUntilTick === 'number'
+    && snapshot.sectors.length === SECTOR_COLUMNS * SECTOR_ROWS
     && snapshot.clusters.every((cluster) => Array.isArray(cluster.traitStates) && typeof cluster.speciesId === 'string')
     && snapshot.nodes.every((node) => typeof node.isVariant === 'boolean')
     && snapshot.resources.every((resource) => typeof resource.signalRadius === 'number')

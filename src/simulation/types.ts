@@ -24,6 +24,9 @@ export type SimulationMode = 'dashboard' | 'mini'
 export type EventType =
   | 'resource-surge'
   | 'resource-drought'
+  | 'great-famine'
+  | 'resource-convergence'
+  | 'territory-war'
   | 'cluster-deprecation'
   | 'dominant-cluster'
   | 'recovery-window'
@@ -249,6 +252,14 @@ export type SimulationClock = {
   lastEventCheckAt: number
 }
 
+export type EcologyState = {
+  famineUntilTick: number
+  warUntilTick: number
+  resourceConcentrationSectorId?: string
+  concentrationUntilTick: number
+  lastCollapseTick?: number
+}
+
 export type WorldState = {
   schemaVersion: number
   seed: string
@@ -258,6 +269,7 @@ export type WorldState = {
   resources: Resource[]
   sectors: Sector[]
   territories: Territory[]
+  ecology: EcologyState
   logs: ActivityLogEntry[]
   metrics: Metrics
   records: Records

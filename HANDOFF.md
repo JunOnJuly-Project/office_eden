@@ -1,12 +1,12 @@
 # Office Eden HANDOFF
 
 스키마: v2
-현재 브랜치: `feature/simulation/deep-ecology`
+현재 브랜치: `feature/simulation/ecology-pressure`
 최근 확인일: 2026-07-09
 
 ## 1. 프로젝트 개요
 
-Office Eden은 업무 화면 한쪽에 켜둘 수 있는 미니멀 자율 생태계 시뮬레이션입니다. Deep Ecology 단계에서는 단순히 점들이 몰려다니는 MVP를 넘어서 종족 성격, Lead Node, 돌연변이, trait 융화/오염, 영토 claim/contest, raid/alliance/absorption 상호작용을 상태 기반 확률로 표현합니다.
+Office Eden은 업무 화면 한쪽에 켜둘 수 있는 미니멀 자율 생태계 시뮬레이션입니다. Deep Ecology 단계에서는 종족 성격, Lead Node, 돌연변이, trait 융화/오염, 영토 claim/contest, raid/alliance/absorption 상호작용을 표현합니다. Ecology Pressure 단계에서는 15x15 sector, 대기근, territory war, resource convergence, 과밀 억제 모델로 node population이 100~420 사이에서 더 크게 흔들리도록 확장했습니다.
 
 ## 2. 다른 PC에서 이어받기
 
@@ -38,7 +38,7 @@ npm run tauri:build
 주의:
 - 현재 세션에서는 `cargo`가 없어 `npm run tauri:dev`가 `program not found`로 실패했습니다.
 - 브라우저 검증은 `http://127.0.0.1:5173/`에서 완료했습니다.
-- LocalStorage snapshot은 `schemaVersion: 2`와 Deep Ecology 필드를 만족하지 않으면 무시하고 새 월드를 생성합니다.
+- LocalStorage snapshot은 `schemaVersion: 3`, Deep Ecology 필드, 15x15 sector, `ecology` 상태를 만족하지 않으면 무시하고 새 월드를 생성합니다.
 
 ## 3. 현재 진행 상태
 
@@ -56,12 +56,18 @@ npm run tauri:build
 - scoring 기반 resource target 선택과 raid/alliance/absorption 상호작용
 - Cluster Signals UI와 영토 tint
 - Tauri v2 기본 위젯 창 설정
+- 15x15 sector grid와 schema version 3
+- EcologyState: famine, war, resource concentration duration
+- 과밀/고압력 기반 대기근과 100~200대 population collapse
+- territory war와 resource convergence 이벤트
+- Lead Node/variant Lead Node 시각 크기 강화
+- 작은 sector에 맞춘 claim/contest/shift 기준과 로그 정제
 
 검증 완료:
-- `npm test -- --run`: 5 files, 15 tests passed
+- `npm test -- --run`: 6 files, 20 tests passed
 - `npm run build`: 통과
 - `npm run lint`: 통과
-- 인앱 브라우저: canvas 1개 렌더링, Cluster Signals 표시, Activity Log 50개, console error 0개
+- 인앱 브라우저: canvas 1개 렌더링, Cluster Signals 표시, reset 후 30초 지점 node 146 확인, console error 0개
 
 블로커:
 - 로컬 환경에 Rust/Cargo가 없어 Tauri 런타임 창 실행은 미검증
@@ -71,6 +77,7 @@ npm run tauri:build
 - Rust/Cargo 설치 후 `npm run tauri:dev`로 실제 데스크톱 위젯 창 확인
 - always-on-top, tray, frameless 창 옵션 추가
 - IndexedDB 저장소 이전
+- 대기근/전쟁/먹이 집중 상태를 별도 HUD badge로 표시
 - 영토 구조물별 시각 효과와 이벤트 필터 추가
 - 종족 split/merge와 lineage viewer 추가
 
@@ -97,3 +104,4 @@ npm run tauri:build
 - 원본 기획: `C:/Users/NOAATS/Downloads/office_eden_project_design.md`
 - MVP 계획: `docs/plans/office-eden-mvp-plan.md`
 - Deep Ecology 계획: `docs/plans/office-eden-deep-ecology-plan.md`
+- Ecology Pressure 계획: `docs/plans/office-eden-ecology-pressure-plan.md`

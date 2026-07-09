@@ -1,5 +1,17 @@
 # 변경 이력
 
+## 0.3.0 - 2026-07-09
+
+- 15x15 세밀 sector grid로 확장
+- `EcologyState` 추가와 schema version 3 적용
+- 과밀/고압력 기반 대기근 이벤트 추가
+- 대기근 중 resource 자연 spawn 억제, energy drain 증가, replication 억제 적용
+- territory war와 resource convergence 이벤트 추가
+- 작은 sector에 맞춰 territory claim/contest/shift 기준 조정
+- territory 로그 폭주를 줄여 주요 이벤트가 묻히지 않도록 정제
+- Lead Node와 variant Lead Node를 더 크게 렌더링
+- Ecology pressure 회귀 테스트 추가
+
 ## 0.2.0 - 2026-07-09
 
 - Deep Ecology 시뮬레이션 확장
