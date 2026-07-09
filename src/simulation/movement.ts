@@ -1,9 +1,12 @@
+import { WORLD_HEIGHT, WORLD_WIDTH } from './constants'
 import { distanceSquared, normalize } from './geometry'
 import { getSpeciesProfile, type SpeciesProfile } from './species'
 import { indexNodesBySector, indexResourcesBySector, nearbySectors, sectorCenter, sectorForPoint } from './spatial'
 import type { Cluster, Resource, Sector, SimulationNode, Territory, WorldState } from './types'
 
 const RESOURCE_SEARCH_RADIUS = 96
+const WALL_AVOIDANCE_MARGIN = 34
+const WALL_AVOIDANCE_WEIGHT = 2.15
 
 export type MovementDecision = {
   vector: { x: number; y: number }
@@ -54,7 +57,8 @@ export function decideMovement(
   const social = socialVector(node, context, profile.cohesionRadius)
   const lead = leadVector(node, context)
   const crowd = crowdVector(node, context, profile.separationRadius)
-  const vector = composeVector(profile, attraction, social, lead, crowd, guard)
+  const wall = wallVector(node)
+  const vector = composeVector(profile, attraction, social, lead, crowd, guard, wall)
   return { vector, target }
 }
 
@@ -86,12 +90,13 @@ function composeVector(
   lead: { x: number; y: number },
   crowd: { x: number; y: number },
   guard: { vector: { x: number; y: number }; weight: number },
+  wall: { x: number; y: number },
 ) {
   const food = guard.weight > 0 ? 1.1 : 1.65
   const separation = 1.05 + (1 - profile.crowdTolerance) * 0.8
   return normalize(
-    attraction.x * food + social.x * profile.socialBias * 0.72 + lead.x * leadWeight(profile.movementStyle) + guard.vector.x * guard.weight + crowd.x * separation,
-    attraction.y * food + social.y * profile.socialBias * 0.72 + lead.y * leadWeight(profile.movementStyle) + guard.vector.y * guard.weight + crowd.y * separation,
+    attraction.x * food + social.x * profile.socialBias * 0.72 + lead.x * leadWeight(profile.movementStyle) + guard.vector.x * guard.weight + crowd.x * separation + wall.x * WALL_AVOIDANCE_WEIGHT,
+    attraction.y * food + social.y * profile.socialBias * 0.72 + lead.y * leadWeight(profile.movementStyle) + guard.vector.y * guard.weight + crowd.y * separation + wall.y * WALL_AVOIDANCE_WEIGHT,
   )
 }
 
@@ -134,6 +139,16 @@ function leadVector(node: SimulationNode, context: MovementContext) {
   const lead = context.leadByCluster.get(node.clusterId)
   if (!lead || lead.id === node.id) return { x: 0, y: 0 }
   return normalize(lead.x - node.x, lead.y - node.y)
+}
+
+function wallVector(node: SimulationNode) {
+  return normalize(edgePressure(node.x, WORLD_WIDTH), edgePressure(node.y, WORLD_HEIGHT))
+}
+
+function edgePressure(value: number, max: number) {
+  if (value < WALL_AVOIDANCE_MARGIN) return (WALL_AVOIDANCE_MARGIN - value) / WALL_AVOIDANCE_MARGIN
+  if (value > max - WALL_AVOIDANCE_MARGIN) return -(value - (max - WALL_AVOIDANCE_MARGIN)) / WALL_AVOIDANCE_MARGIN
+  return 0
 }
 
 function guardPostVector(node: SimulationNode, context: MovementContext, profile: SpeciesProfile) {

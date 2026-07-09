@@ -1,5 +1,12 @@
 # 변경 이력
 
+## 0.7.0 - 2026-07-09
+
+- node가 화면 가장자리에 붙어 움직이지 않는 현상을 줄이기 위해 wall avoidance vector를 movement scoring에 추가했습니다.
+- 위치가 세계 경계에 clamp될 때 바깥 방향 velocity를 안쪽 방향으로 반사하도록 `keepInsideWorldWithBounce`를 추가했습니다.
+- 먹이 target이 없는 node도 임의 drift가 아니라 guard post, Lead influence, crowd, wall avoidance가 포함된 `decideMovement` vector를 따르도록 변경했습니다.
+- 가장자리 반사와 stuck node 회복 회귀 테스트를 추가했습니다.
+
 ## 0.6.0 - 2026-07-09
 
 - resource 과잉으로 인한 frame drop을 줄이기 위해 기본 resource cap을 180개로 낮췄습니다.

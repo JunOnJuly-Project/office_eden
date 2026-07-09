@@ -15,7 +15,7 @@ import {
 import { applyDirectorEvent, evaluateDirector } from './director'
 import { energyDrainMultiplier, replicationPressureFactor, resourceBatchSizeFor, resourceTargetFor, spawnSectorFor } from './ecology'
 import { buildInitialWorld, buildResources, createChild } from './factories'
-import { distanceSquared, keepInsideWorld, normalize } from './geometry'
+import { distanceSquared, keepInsideWorldWithBounce, normalize } from './geometry'
 import { resolveInteractions } from './interaction'
 import { updateLeadership } from './leadership'
 import { calculateMetrics, refreshClusters, refreshSectors } from './metrics'
@@ -72,7 +72,7 @@ function advanceNodes(world: WorldState, rng: Rng, speedMultiplier: number): Tic
   let terminated = 0
 
   for (const node of world.nodes) {
-    const moved = moveNode(node, world, resources, movementContext, rng, speedMultiplier)
+    const moved = moveNode(node, world, resources, movementContext, speedMultiplier)
     const fed = consumeResource(moved, world, resources, movementContext)
     if (isTerminated(fed)) {
       terminated += 1
@@ -95,17 +95,15 @@ function moveNode(
   world: WorldState,
   resources: Resource[],
   context: MovementContext,
-  rng: Rng,
   speedMultiplier: number,
 ): SimulationNode {
   const decision = decideMovement(node, world, resources, context)
-  const desired = decision.target ? decision.vector : drift(node, rng)
-  const vector = smoothVector(node, desired)
+  const vector = smoothVector(node, decision.vector)
   const speed = node.gene.speed * speedMultiplier * targetSpeedFactor(node, decision.target)
-  const position = keepInsideWorld(node.x + vector.x * speed, node.y + vector.y * speed)
+  const motion = keepInsideWorldWithBounce(node.x + vector.x * speed, node.y + vector.y * speed, vector.x, vector.y)
   const drain = BASE_ENERGY_DRAIN * speedMultiplier * energyDrainMultiplier(world)
   const energy = node.energy - drain * (1.2 - node.gene.efficiency)
-  return { ...node, ...position, vx: vector.x, vy: vector.y, energy, age: node.age + speedMultiplier * 16.67, state: decision.target ? 'seek' : 'idle' }
+  return { ...node, x: motion.x, y: motion.y, vx: motion.vx, vy: motion.vy, energy, age: node.age + speedMultiplier * 16.67, state: decision.target ? 'seek' : 'idle' }
 }
 
 function consumeResource(node: SimulationNode, world: WorldState, resources: Resource[], context: MovementContext): SimulationNode {
@@ -167,13 +165,6 @@ function consumableResourceIndex(
 function nearbyConsumables(node: SimulationNode, context: MovementContext) {
   return nearbySectors(context.world, node.x, node.y, RESOURCE_CONSUME_RADIUS * 2)
     .flatMap((sector) => context.resourcesBySector.get(sector.id) ?? [])
-}
-
-function drift(node: SimulationNode, rng: Rng) {
-  if (chance(rng, node.gene.curiosity * 0.08)) {
-    return normalize(nextRange(rng, -1, 1), nextRange(rng, -1, 1))
-  }
-  return normalize(node.vx || nextRange(rng, -1, 1), node.vy || nextRange(rng, -1, 1))
 }
 
 function isTerminated(node: SimulationNode) {

@@ -1,14 +1,16 @@
 # Office Eden HANDOFF
 
 스키마: v2
-현재 브랜치: `feature/simulation/resource-budget`
+현재 브랜치: `feature/simulation/wall-avoidance`
 최근 확인일: 2026-07-09
 
 ## 1. 프로젝트 개요
 
 Office Eden은 업무 화면 한쪽에 켜두는 미니멀 자율 생태계 시뮬레이션입니다. Deep Ecology 단계에서는 종족 성격, Lead Node, 돌연변이, trait 융화/오염, 영토 claim/contest, raid/alliance/absorption 상호작용을 구현했습니다. Ecology Pressure 단계에서는 대기근, territory war, resource convergence, 과밀 통제 모델을 추가했습니다. Ecology Dynamics 단계에서는 32x20 sector, sticky Lead Node, pair spawn, defection wave, movement smoothing, 누적 claim pressure 기반 territory occupation을 추가했습니다. Performance Guardians 단계에서는 주변 sector 후보 기반 최적화, Canvas grid path 렌더링, node별 territory guard post를 추가했습니다.
 
-현재 Resource Budget 단계에서는 resource 과잉으로 인한 frame drop을 줄이기 위해 `MAX_RESOURCES`를 180으로 낮추고, `Resource Budget` 공통 모듈을 추가했습니다. engine, director, territory, 수동 allocate resource가 모두 같은 cap을 통과합니다. 특히 `Resource Garden`이 territory 수만큼 resource를 계속 누적하던 경로를 막고, 낮은 확률의 소량 생산으로 제한했습니다. schema version은 5로 올라갔고, 기존 과잉 resource snapshot은 새 월드로 교체됩니다.
+Resource Budget 단계에서는 resource 과잉으로 인한 frame drop을 줄이기 위해 `MAX_RESOURCES`를 180으로 낮추고, `Resource Budget` 공통 모듈을 추가했습니다. engine, director, territory, 수동 allocate resource가 모두 같은 cap을 통과합니다. 특히 `Resource Garden`이 territory 수만큼 resource를 계속 누적하던 경로를 막고, 낮은 확률의 소량 생산으로 제한했습니다. schema version은 5로 올라갔고, 기존 과잉 resource snapshot은 새 월드로 교체됩니다.
+
+현재 Wall Avoidance 단계에서는 일부 node가 화면 가장자리에 붙어 움직이지 않는 현상을 줄였습니다. movement scoring에 세계 경계 안쪽으로 미는 wall avoidance vector를 추가했고, 경계 clamp 시 바깥 방향 velocity를 안쪽으로 반사합니다. 먹이 target이 없을 때도 임의 drift로 빠지지 않고 guard post, Lead influence, crowd, wall avoidance가 포함된 `decideMovement` vector를 따르도록 변경했습니다.
 
 ## 2. 다른 PC에서 이어받기
 
@@ -54,6 +56,8 @@ npm run tauri:build
 - engine/director/territory/allocate resource 공통 resource budget 적용
 - 오래된 과잉 resource snapshot 첫 tick 정리와 schema 5 리셋
 - Resource Garden 생산량 제한과 cap 강제
+- 가장자리 wall avoidance vector와 clamp bounce 보정
+- 먹이 target이 없는 node도 guard post와 wall avoidance를 포함한 movement decision 유지
 - movement, resource consume, pair spawn, interaction의 주변 sector 후보 기반 최적화
 - Canvas grid path 렌더링과 크기 변경 시 해상도 동기화
 - LocalStorage snapshot 저장 간격 완화
@@ -65,10 +69,10 @@ npm run tauri:build
 - Tauri v2 기본 위젯 창 설정
 
 검증 완료:
-- `npm test -- --run`: 9 files, 35 tests passed
+- `npm test -- --run`: 10 files, 38 tests passed
 - `npm run build`: 통과
 - `npm run lint`: 통과
-- 인앱 브라우저: reload 후 resource 1267, 10초 주행 후 resource 1652, nodes 245, clusters 8, pressure 48%, canvas 1개, console error 0개
+- 인앱 브라우저: reload 후 canvas 1개, nodes 193, clusters 5, resource 1106, resource pressure 56%, console error 0개
 
 블로커:
 - 로컬 환경에 Rust/Cargo가 없어 Tauri 데스크톱 창 실행은 미검증입니다.
@@ -91,7 +95,7 @@ npm run tauri:build
 ## 5. 공개 체크리스트
 
 - [x] `git status --porcelain` 확인
-- [x] 현재 브랜치가 `feature/simulation/resource-budget`인지 확인
+- [x] 현재 브랜치가 `feature/simulation/wall-avoidance`인지 확인
 - [x] `npm test -- --run` 실행
 - [x] `npm run build` 실행
 - [x] `npm run lint` 실행
@@ -107,3 +111,4 @@ npm run tauri:build
 - Ecology Dynamics 계획: `docs/plans/office-eden-ecology-dynamics-plan.md`
 - Performance Guardians 계획: `docs/plans/office-eden-performance-guardians-plan.md`
 - Resource Budget 계획: `docs/plans/office-eden-resource-budget-plan.md`
+- Wall Avoidance 계획: `docs/plans/office-eden-wall-avoidance-plan.md`
