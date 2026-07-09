@@ -1,0 +1,35 @@
+import { STORAGE_SCHEMA_VERSION } from './constants'
+import type { WorldState } from './types'
+
+const SNAPSHOT_KEY = 'office-eden:snapshot'
+const ARCHIVE_KEY = 'office-eden:archives'
+
+export function loadSnapshot(): WorldState | undefined {
+  const snapshot = readJson<WorldState>(SNAPSHOT_KEY)
+  if (snapshot?.schemaVersion !== STORAGE_SCHEMA_VERSION) return undefined
+  return snapshot
+}
+
+export function saveSnapshot(world: WorldState) {
+  writeJson(SNAPSHOT_KEY, world)
+}
+
+export function archiveSnapshot(world: WorldState) {
+  const archives = readJson<WorldState[]>(ARCHIVE_KEY) ?? []
+  writeJson(ARCHIVE_KEY, [world, ...archives].slice(0, 12))
+}
+
+function readJson<T>(key: string): T | undefined {
+  if (!canUseStorage()) return undefined
+  const value = window.localStorage.getItem(key)
+  return value ? (JSON.parse(value) as T) : undefined
+}
+
+function writeJson(key: string, value: unknown) {
+  if (!canUseStorage()) return
+  window.localStorage.setItem(key, JSON.stringify(value))
+}
+
+function canUseStorage() {
+  return typeof window !== 'undefined' && Boolean(window.localStorage)
+}
