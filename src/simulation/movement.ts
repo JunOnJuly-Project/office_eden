@@ -2,11 +2,13 @@ import { WORLD_HEIGHT, WORLD_WIDTH } from './constants'
 import { distanceSquared, normalize } from './geometry'
 import { getSpeciesProfile, type SpeciesProfile } from './species'
 import { indexNodesBySector, indexResourcesBySector, nearbySectors, sectorCenter, sectorForPoint } from './spatial'
+import { expansionSector, isExpansionActive } from './territoryExpansion'
 import type { Cluster, Resource, Sector, SimulationNode, Territory, WorldState } from './types'
 
 const RESOURCE_SEARCH_RADIUS = 96
 const WALL_AVOIDANCE_MARGIN = 34
 const WALL_AVOIDANCE_WEIGHT = 2.15
+const EXPANSION_WEIGHT = 1.24
 
 export type MovementDecision = {
   vector: { x: number; y: number }
@@ -58,7 +60,8 @@ export function decideMovement(
   const lead = leadVector(node, context)
   const crowd = crowdVector(node, context, profile.separationRadius)
   const wall = wallVector(node)
-  const vector = composeVector(profile, attraction, social, lead, crowd, guard, wall)
+  const expansion = expansionVector(node, context, profile)
+  const vector = composeVector(profile, attraction, social, lead, crowd, guard, wall, expansion)
   return { vector, target }
 }
 
@@ -77,10 +80,11 @@ export function scoreResourceForNode(
   const sectorBonus = sector && profile.sectorAffinity.includes(sector.id) ? 24 : 0
   const territory = sector ? context.territoriesBySector.get(sector.id) : undefined
   const territoryBonus = territory?.ownerClusterId === node.clusterId ? 48 : territory ? -18 : 0
+  const expansionBonus = expansionResourceBonus(node, sector, context)
   const homeBonus = territoryProximityBonus(node, resource, context)
   const riskPenalty = (resource.volatilityRisk || 0) * (1 - profile.riskTolerance) * 30
   const nutrition = resource.nutrition || resource.amount
-  return affinity + sectorBonus + territoryBonus + homeBonus + nutrition * 0.45 - distance * 0.42 - riskPenalty
+  return affinity + sectorBonus + territoryBonus + expansionBonus + homeBonus + nutrition * 0.45 - distance * 0.42 - riskPenalty
 }
 
 function composeVector(
@@ -91,12 +95,13 @@ function composeVector(
   crowd: { x: number; y: number },
   guard: { vector: { x: number; y: number }; weight: number },
   wall: { x: number; y: number },
+  expansion: { vector: { x: number; y: number }; weight: number },
 ) {
   const food = guard.weight > 0 ? 1.1 : 1.65
   const separation = 1.05 + (1 - profile.crowdTolerance) * 0.8
   return normalize(
-    attraction.x * food + social.x * profile.socialBias * 0.72 + lead.x * leadWeight(profile.movementStyle) + guard.vector.x * guard.weight + crowd.x * separation + wall.x * WALL_AVOIDANCE_WEIGHT,
-    attraction.y * food + social.y * profile.socialBias * 0.72 + lead.y * leadWeight(profile.movementStyle) + guard.vector.y * guard.weight + crowd.y * separation + wall.y * WALL_AVOIDANCE_WEIGHT,
+    attraction.x * food + social.x * profile.socialBias * 0.72 + lead.x * leadWeight(profile.movementStyle) + guard.vector.x * guard.weight + crowd.x * separation + wall.x * WALL_AVOIDANCE_WEIGHT + expansion.vector.x * expansion.weight,
+    attraction.y * food + social.y * profile.socialBias * 0.72 + lead.y * leadWeight(profile.movementStyle) + guard.vector.y * guard.weight + crowd.y * separation + wall.y * WALL_AVOIDANCE_WEIGHT + expansion.vector.y * expansion.weight,
   )
 }
 
@@ -160,6 +165,23 @@ function guardPostVector(node: SimulationNode, context: MovementContext, profile
   return { vector: normalize(point.x - node.x, point.y - node.y), weight: guardWeight(profile.movementStyle, contested) }
 }
 
+function expansionVector(node: SimulationNode, context: MovementContext, profile: SpeciesProfile) {
+  const sector = expansionSector(context.world)
+  if (!isExpansionActive(context.world) || context.world.ecology.expansionClusterId !== node.clusterId || !sector) return { vector: { x: 0, y: 0 }, weight: 0 }
+  const cluster = context.clusterById.get(node.clusterId)
+  if (!joinsExpansion(node, cluster?.leadNodeId, profile)) return { vector: { x: 0, y: 0 }, weight: 0 }
+  const center = sectorCenter(sector)
+  const current = sectorForPoint(context.world, node.x, node.y)
+  const settled = current?.id === sector.id ? 0.38 : 1
+  return { vector: normalize(center.x - node.x, center.y - node.y), weight: EXPANSION_WEIGHT * expansionJoinWeight(profile.movementStyle) * settled }
+}
+
+function expansionResourceBonus(node: SimulationNode, sector: Sector | undefined, context: MovementContext) {
+  if (!sector || !isExpansionActive(context.world)) return 0
+  if (context.world.ecology.expansionClusterId !== node.clusterId || context.world.ecology.expansionSectorId !== sector.id) return 0
+  return 26
+}
+
 function assignedOwnedSector(node: SimulationNode, context: MovementContext) {
   const sectors = context.ownedSectorsByCluster.get(node.clusterId) ?? []
   if (sectors.length === 0) return undefined
@@ -203,6 +225,31 @@ function guardWeight(style: string, contested: boolean) {
   if (style === 'peripheral' || style === 'long-range') return 0.56 + bonus
   if (style === 'raid') return 0.34 + bonus
   return 0.66 + bonus
+}
+
+function expansionJoinWeight(style: string) {
+  if (style === 'raid') return 1.55
+  if (style === 'peripheral' || style === 'long-range') return 1.34
+  if (style === 'adaptive') return 1.24
+  if (style === 'signal') return 1.12
+  if (style === 'rally') return 0.94
+  if (style === 'efficient') return 0.72
+  return 0.42
+}
+
+function joinsExpansion(node: SimulationNode, leadNodeId: string | undefined, profile: SpeciesProfile) {
+  if (node.id === leadNodeId) return true
+  return stableHash(node.id) % 100 < expansionJoinRate(profile.movementStyle) * 100
+}
+
+function expansionJoinRate(style: string) {
+  if (style === 'raid') return 0.7
+  if (style === 'peripheral' || style === 'long-range') return 0.58
+  if (style === 'adaptive') return 0.52
+  if (style === 'signal') return 0.46
+  if (style === 'rally') return 0.36
+  if (style === 'efficient') return 0.28
+  return 0.14
 }
 
 function guardPoint(nodeId: string, sector: Sector) {

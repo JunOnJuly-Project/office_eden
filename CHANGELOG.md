@@ -1,5 +1,13 @@
 # 변경 이력
 
+## 0.9.0 - 2026-07-10
+
+- 특정 종족이 frontier sector로 나아가는 `territory-expansion` Director 이벤트를 추가했습니다.
+- 확장 캠페인 중인 종족의 일부 node와 Lead Node가 대상 섹터로 이동하도록 movement scoring에 expansion vector를 추가했습니다.
+- expansion front가 대상 영토에 지속적인 claim pressure를 남기고 contest 후보로 유지되도록 했습니다.
+- Chronicle의 종족 기억에 `Expansion Vanguard` 상태가 표시되도록 했습니다.
+- ecology expansion state를 위해 schema version을 7로 올리고 회귀 테스트를 추가했습니다.
+
 ## 0.8.0 - 2026-07-09
 
 - 사용자 조작 없이 세계 상태를 읽을 수 있도록 `World Chronicle` UI를 추가했습니다.

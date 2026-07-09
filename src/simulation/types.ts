@@ -31,6 +31,7 @@ export type EventType =
   | 'great-famine'
   | 'resource-convergence'
   | 'territory-war'
+  | 'territory-expansion'
   | 'defection-wave'
   | 'cluster-deprecation'
   | 'dominant-cluster'
@@ -314,10 +315,14 @@ export type SimulationClock = {
 export type EcologyState = {
   famineUntilTick: number
   warUntilTick: number
+  expansionUntilTick: number
+  expansionClusterId?: string
+  expansionSectorId?: string
   resourceConcentrationSectorId?: string
   concentrationUntilTick: number
   lastCollapseTick?: number
   lastDefectionTick?: number
+  lastExpansionTick?: number
 }
 
 export type WorldState = {

@@ -1,5 +1,6 @@
 import {
   DEFECTION_COOLDOWN_TICKS,
+  EXPANSION_COOLDOWN_TICKS,
   FAMINE_DURATION_TICKS,
   RESOURCE_BATCH_SIZE,
   RESOURCE_CONVERGENCE_DURATION_TICKS,
@@ -9,6 +10,7 @@ import { isFamineActive, isResourceConcentrated, isWarActive } from './ecology'
 import { buildResources } from './factories'
 import { appendBudgetedResources, resourceLimitFor } from './resourceBudget'
 import { chance, pick, type Rng } from './rng'
+import { applyExpansionCampaign, findExpansionCandidate, isExpansionActive } from './territoryExpansion'
 import type { ActivityLogEntry, EventType, Resource, Sector, SimulationNode, WorldState } from './types'
 
 type DirectorEvent = {
@@ -25,6 +27,7 @@ export function evaluateDirector(world: WorldState, rng: Rng): DirectorEvent | u
   if (shouldGreatFamine(world, rng)) return greatFamineEvent(world)
   if (shouldTerritoryWar(world, rng)) return territoryWarEvent(world)
   if (shouldDefectionWave(world, rng)) return defectionEvent(world)
+  if (shouldTerritoryExpansion(world, rng)) return expansionEvent(world, rng)
   if (world.metrics.dominance >= 45) return dominantEvent(world)
   if (world.metrics.stability < 46 && world.metrics.nodeCount < 90) return recoveryEvent()
   if (world.metrics.resourcePressure > 58) return droughtEvent(world)
@@ -39,6 +42,7 @@ export function applyDirectorEvent(world: WorldState, event: DirectorEvent, rng:
   if (event.type === 'great-famine') return applyGreatFamine(prepared, event, rng)
   if (event.type === 'territory-war') return applyTerritoryWar(prepared, event, rng)
   if (event.type === 'defection-wave') return applyDefectionWave(prepared, event, rng)
+  if (event.type === 'territory-expansion') return applyExpansionCampaign(prepared, event.clusterId, event.sector?.id)
   if (event.type === 'resource-convergence') return applyResourceConvergence(prepared, event, rng)
   if (event.type === 'resource-drought') return applyResourceDrought(prepared, event, rng)
   if (event.type === 'resource-surge' && event.sector) {
@@ -88,6 +92,16 @@ function defectionEvent(world: WorldState): DirectorEvent {
   }
 }
 
+function expansionEvent(world: WorldState, rng: Rng): DirectorEvent {
+  const candidate = findExpansionCandidate(world, rng())
+  return {
+    type: 'territory-expansion',
+    clusterId: candidate?.cluster.id,
+    sector: candidate?.sector,
+    message: `Cluster ${candidate?.cluster.code ?? '-'} opened an expansion front toward ${candidate?.sector.name ?? 'unknown sector'}.`,
+  }
+}
+
 function convergenceEvent(world: WorldState, rng: Rng): DirectorEvent {
   const sector = pick(world.sectors, rng)
   return { type: 'resource-convergence', sector, message: `Resource pocket condensed in ${sector.name}.` }
@@ -127,6 +141,18 @@ function shouldDefectionWave(world: WorldState, rng: Rng) {
   const monopoly = world.metrics.dominance >= 68 && chance(rng, 0.68)
   const lowDiversity = activeClusters.length <= 4 && world.metrics.nodeCount > 160 && chance(rng, 0.56)
   return canSplit && (monopoly || lowDiversity)
+}
+
+function shouldTerritoryExpansion(world: WorldState, rng: Rng) {
+  if (isExpansionActive(world) || isFamineActive(world) || isWarActive(world)) return false
+  if (world.tickCount - (world.ecology.lastExpansionTick ?? 0) < EXPANSION_COOLDOWN_TICKS) return false
+  if (world.metrics.nodeCount < 120 || world.territories.length < 6) return false
+  const candidate = findExpansionCandidate(world, rng())
+  if (!candidate) return false
+  const stableFront = world.metrics.stability > 62 && chance(rng, 0.32)
+  const hungryFront = world.metrics.resourcePressure > 45 && chance(rng, 0.28)
+  const crowdedFront = candidate.cluster.population > 28 && chance(rng, 0.22)
+  return stableFront || hungryFront || crowdedFront
 }
 
 function shouldResourceConvergence(world: WorldState, rng: Rng) {

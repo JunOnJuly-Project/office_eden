@@ -74,6 +74,7 @@ function memoryFor(cluster: Cluster, world: WorldState): SpeciesMemory {
 
 function memoryTitle(cluster: Cluster, world: WorldState) {
   if (cluster.population <= 0) return 'Vanished Lineage'
+  if (world.ecology.expansionClusterId === cluster.id && world.ecology.expansionUntilTick > world.tickCount) return 'Expansion Vanguard'
   if (cluster.variantLineages.length > 0) return 'Variant House'
   if (cluster.territoryIds.length >= 3) return 'Border Keepers'
   if (pressureFor(cluster, world) > 70) return 'Hungry Remnant'
@@ -109,6 +110,7 @@ function leaderTitle(energy: number, generation: number, variants: number) {
 
 function moodFor(world: WorldState): WorldMood {
   if (world.ecology.warUntilTick > world.tickCount) return 'warring'
+  if (world.ecology.expansionUntilTick > world.tickCount) return 'warring'
   if (world.ecology.famineUntilTick > world.tickCount || world.metrics.resourcePressure > 62) return 'hungry'
   if (world.logs.some((log) => log.type === 'variant-detected' || log.type === 'assimilation-wave')) return 'volatile'
   if (world.metrics.stability < 56) return 'scarred'

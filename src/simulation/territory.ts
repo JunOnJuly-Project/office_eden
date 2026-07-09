@@ -17,6 +17,7 @@ const RESOURCE_GARDEN_BATCH_SIZE = 2
 export function updateTerritories(world: WorldState, rng: Rng): WorldState {
   let next = establishClaims(world, rng)
   next = developTerritories(next, rng)
+  next = applyExpansionPressure(next)
   next = contestTerritories(next)
   return refreshSectorTerritories(next)
 }
@@ -103,7 +104,7 @@ function contestTerritories(world: WorldState): WorldState {
     const sector = sectorById.get(territory.sectorId)
     if (!sector) return territory
     const nodes = nodeIndex.get(sector.id) ?? []
-    const contenders = contendersInSector(clusterById, territory.ownerClusterId, nodes)
+    const contenders = expansionContenders(world, territory, clusterById, contendersInSector(clusterById, territory.ownerClusterId, nodes))
     if (contenders.length === 0) return { ...territory, contestedBy: [], claimPressure: decayClaims(territory.claimPressure) }
     const pressure = buildClaimPressure(world, sector, territory, contenders, nodes)
     const strongest = strongestClaim(pressure)
@@ -142,6 +143,25 @@ function contestTerritories(world: WorldState): WorldState {
   return { ...world, territories, logs }
 }
 
+function applyExpansionPressure(world: WorldState): WorldState {
+  const clusterId = world.ecology.expansionClusterId
+  const sectorId = world.ecology.expansionSectorId
+  if (!clusterId || !sectorId || world.ecology.expansionUntilTick <= world.tickCount) return world
+  const territories = world.territories.map((territory) => {
+    if (territory.sectorId !== sectorId || territory.ownerClusterId === clusterId) return territory
+    const pressure = Math.min(130, (territory.claimPressure[clusterId] ?? 0) + expansionPressureGain(world, clusterId))
+    return { ...territory, contestedBy: [...new Set([...territory.contestedBy, clusterId])], claimPressure: { ...territory.claimPressure, [clusterId]: pressure } }
+  })
+  return { ...world, territories }
+}
+
+function expansionPressureGain(world: WorldState, clusterId: string) {
+  const cluster = world.clusters.find((item) => item.id === clusterId)
+  if (!cluster) return 0
+  const profile = getSpeciesProfile(cluster.speciesId)
+  return 0.16 + profile.conflictBias * 0.18 + Math.min(0.24, cluster.population / 240)
+}
+
 function refreshSectorTerritories(world: WorldState): WorldState {
   const territoryBySector = new Map(world.territories.map((territory) => [territory.sectorId, territory]))
   const sectors = world.sectors.map((sector) => {
@@ -167,6 +187,14 @@ function contendersInSector(clusters: Map<string, Cluster>, ownerId: string, nod
     .sort((a, b) => b[1] - a[1])
     .map(([clusterId]) => clusters.get(clusterId))
     .filter(Boolean) as Cluster[]
+}
+
+function expansionContenders(world: WorldState, territory: Territory, clusters: Map<string, Cluster>, contenders: Cluster[]) {
+  const expansionId = world.ecology.expansionClusterId
+  if (!expansionId || world.ecology.expansionSectorId !== territory.sectorId || world.ecology.expansionUntilTick <= world.tickCount) return contenders
+  if (territory.ownerClusterId === expansionId || contenders.some((cluster) => cluster.id === expansionId)) return contenders
+  const cluster = clusters.get(expansionId)
+  return cluster ? [cluster, ...contenders] : contenders
 }
 
 function canClaim(world: WorldState, sector: Sector, cluster: Cluster, nodes: SimulationNode[], rng: Rng) {

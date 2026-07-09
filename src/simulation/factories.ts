@@ -35,7 +35,7 @@ export function buildInitialWorld(seed: string, rng: Rng): WorldState {
     resources,
     sectors,
     territories: [],
-    ecology: { famineUntilTick: 0, warUntilTick: 0, concentrationUntilTick: 0, lastDefectionTick: 0 },
+    ecology: { famineUntilTick: 0, warUntilTick: 0, expansionUntilTick: 0, concentrationUntilTick: 0, lastDefectionTick: 0, lastExpansionTick: 0 },
     chronicle: createInitialChronicle(),
     logs: [systemLog(now, 'Boot phase initialized.')],
     metrics: emptyMetrics,

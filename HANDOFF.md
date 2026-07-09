@@ -1,8 +1,8 @@
 # Office Eden HANDOFF
 
 스키마: v2
-현재 브랜치: `feature/simulation/autonomous-chronicle`
-최근 확인일: 2026-07-09
+현재 브랜치: `feature/simulation/territory-expansion`
+최근 확인일: 2026-07-10
 
 ## 1. 프로젝트 개요
 
@@ -12,7 +12,9 @@ Resource Budget 단계에서는 resource 과잉으로 인한 frame drop을 줄�
 
 Wall Avoidance 단계에서는 일부 node가 화면 가장자리에 붙어 움직이지 않는 현상을 줄였습니다. movement scoring에 세계 경계 안쪽으로 미는 wall avoidance vector를 추가했고, 경계 clamp 시 바깥 방향 velocity를 안쪽으로 반사합니다. 먹이 target이 없을 때도 임의 drift로 빠지지 않고 guard post, Lead influence, crowd, wall avoidance가 포함된 `decideMovement` vector를 따르도록 변경했습니다.
 
-현재 Autonomous Chronicle 단계에서는 사용자 조작 없이 세계사가 읽히도록 `World Chronicle`을 추가했습니다. Bloom, Dry Spell, Static Storm, Long Quiet 계절이 resource target, energy drain, mutation pressure를 흔들고, 각 Cluster는 `SpeciesMemory`와 Lead Node 기반 `LeaderSpotlight`를 자동으로 생성합니다. schema version은 6으로 올라갔고, 기존 schema 5 snapshot은 새 월드로 교체됩니다.
+Autonomous Chronicle 단계에서는 사용자 조작 없이 세계사가 읽히도록 `World Chronicle`을 추가했습니다. Bloom, Dry Spell, Static Storm, Long Quiet 계절이 resource target, energy drain, mutation pressure를 흔들고, 각 Cluster는 `SpeciesMemory`와 Lead Node 기반 `LeaderSpotlight`를 자동으로 생성합니다. schema version은 6으로 올라갔고, 기존 schema 5 snapshot은 새 월드로 교체됩니다.
+
+현재 Territory Expansion 단계에서는 node들이 자기 영토 방어에만 머무르지 않도록 특정 종족이 frontier sector로 나아가는 `territory-expansion` Director 이벤트를 추가했습니다. 확장 캠페인 중인 종족의 일부 node와 Lead Node는 대상 sector를 향해 이동하고, 대상 영토에는 지속적인 claim pressure가 쌓입니다. Chronicle에는 해당 종족이 `Expansion Vanguard`로 표시됩니다. schema version은 7로 올라갔고, 기존 schema 6 snapshot은 새 월드로 교체됩니다.
 
 ## 2. 다른 PC에서 이어받기
 
@@ -44,7 +46,7 @@ npm run tauri:build
 주의:
 - 현재 검증 환경에서는 `cargo`가 없어 `npm run tauri:dev`가 `program not found`로 실패했습니다.
 - 브라우저 검증은 `http://127.0.0.1:5173/`에서 완료했습니다.
-- LocalStorage snapshot은 `schemaVersion: 6`, Deep Ecology 필드, 32x20 sector, `chronicle.climate`, `ecology.lastDefectionTick`, node `lastSpawnTick`, territory `claimPressure`와 `occupationStyle`을 만족하지 않으면 무시하고 새 월드를 생성합니다.
+- LocalStorage snapshot은 `schemaVersion: 7`, Deep Ecology 필드, 32x20 sector, `chronicle.climate`, `ecology.expansionUntilTick`, `ecology.lastDefectionTick`, node `lastSpawnTick`, territory `claimPressure`와 `occupationStyle`을 만족하지 않으면 무시하고 새 월드를 생성합니다.
 - 세션 시작 규칙의 `git -C ~/.Codex pull --ff-only`는 `~/.Codex`가 git 저장소가 아니라 실패했습니다.
 
 ## 3. 현재 진행 상태
@@ -53,15 +55,17 @@ npm run tauri:build
 - Vite + React + TypeScript 기반 Office Eden MVP
 - Canvas Pixel Field, Dashboard Mode, Mini Widget Mode
 - `SpeciesProfile` 8종: Blue, Olive, Amber, Violet, Rose, Teal, Slate, Khaki
-- 32x20 sector grid, node/resource spatial index, schema version 6
+- 32x20 sector grid, node/resource spatial index, schema version 7
 - resource cap 180, initial resource 120, batch size 10
 - engine/director/territory/allocate resource 공통 resource budget 적용
-- 오래된 과잉 resource snapshot 첫 tick 정리와 schema 6 리셋
+- 오래된 과잉 resource snapshot 첫 tick 정리와 schema 7 리셋
 - Resource Garden 생산량 제한과 cap 강제
 - 가장자리 wall avoidance vector와 clamp bounce 보정
 - 먹이 target이 없는 node도 guard post와 wall avoidance를 포함한 movement decision 유지
 - 자동 계절/기후 기반 resource target, energy drain, mutation pressure 조정
 - `World Chronicle`, `SpeciesMemory`, `LeaderSpotlight` 자동 관찰 레이어
+- 특정 종족의 territory expansion campaign 이벤트와 frontier movement
+- expansion front 기반 대상 영토 claim pressure 누적
 - movement, resource consume, pair spawn, interaction의 주변 sector 후보 기반 최적화
 - Canvas grid path 렌더링과 크기 변경 시 해상도 동기화
 - LocalStorage snapshot 저장 간격 완화
@@ -73,10 +77,10 @@ npm run tauri:build
 - Tauri v2 기본 위젯 창 설정
 
 검증 완료:
-- `npm test -- --run`: 11 files, 42 tests passed
+- `npm test -- --run`: 12 files, 45 tests passed
 - `npm run build`: 통과
 - `npm run lint`: 통과
-- 인앱 브라우저: reload 후 canvas 1개, World Chronicle/Species Memory/Chronicle Timeline 렌더링, nodes 267, clusters 7, resource 1051, resource pressure 70%, console error 0개, chronicle layout overflow 0개
+- 인앱 브라우저: reload 후 canvas 1개, World Chronicle/Species Memory/Chronicle Timeline 렌더링, nodes 161, clusters 8, resource 1392, resource pressure 33%, console error 0개, layout overflow 0개
 
 블로커:
 - 로컬 환경에 Rust/Cargo가 없어 Tauri 데스크톱 창 실행은 미검증입니다.
@@ -99,7 +103,7 @@ npm run tauri:build
 ## 5. 공개 체크리스트
 
 - [x] `git status --porcelain` 확인
-- [x] 현재 브랜치가 `feature/simulation/autonomous-chronicle`인지 확인
+- [x] 현재 브랜치가 `feature/simulation/territory-expansion`인지 확인
 - [x] `npm test -- --run` 실행
 - [x] `npm run build` 실행
 - [x] `npm run lint` 실행
@@ -117,3 +121,4 @@ npm run tauri:build
 - Resource Budget 계획: `docs/plans/office-eden-resource-budget-plan.md`
 - Wall Avoidance 계획: `docs/plans/office-eden-wall-avoidance-plan.md`
 - Autonomous Chronicle 계획: `docs/plans/office-eden-autonomous-chronicle-plan.md`
+- Territory Expansion 계획: `docs/plans/office-eden-territory-expansion-plan.md`
