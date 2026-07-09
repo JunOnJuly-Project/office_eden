@@ -1,14 +1,14 @@
 # Office Eden HANDOFF
 
 스키마: v2
-현재 브랜치: `feature/simulation/ecology-dynamics`
+현재 브랜치: `feature/simulation/ecology-performance-guardians`
 최근 확인일: 2026-07-09
 
 ## 1. 프로젝트 개요
 
-Office Eden은 업무 화면 한쪽에 켜두는 미니멀 자율 생태계 시뮬레이션입니다. Deep Ecology 단계에서는 종족 성격, Lead Node, 돌연변이, trait 융화/오염, 영토 claim/contest, raid/alliance/absorption 상호작용을 구현했습니다. Ecology Pressure 단계에서는 15x15 sector, 대기근, territory war, resource convergence, 과밀 통제 모델로 node population이 100~420 사이에서 크게 흔들리도록 확장했습니다.
+Office Eden은 업무 화면 한쪽에 켜두는 미니멀 자율 생태계 시뮬레이션입니다. Deep Ecology 단계에서는 종족 성격, Lead Node, 돌연변이, trait 융화/오염, 영토 claim/contest, raid/alliance/absorption 상호작용을 구현했습니다. Ecology Pressure 단계에서는 대기근, territory war, resource convergence, 과밀 통제 모델로 node population이 크게 흔들리도록 확장했습니다. Ecology Dynamics 단계에서는 32x20 sector, sticky Lead Node, pair spawn, defection wave, movement smoothing, 누적 claim pressure 기반 territory occupation을 추가했습니다.
 
-현재 Ecology Dynamics 단계에서는 sector를 32x20으로 더 세분화하고, spatial index로 집계 비용을 낮췄습니다. Lead Node는 살아 있는 동안 유지되며 node 자연사는 제거되었습니다. node spawn은 인접한 같은 Cluster 두 Node 사이의 pair spawn과 쿨타임으로 제한됩니다. dominant Cluster를 흔드는 defection wave, movement smoothing, 선호 resource/home territory 이동 성향, 누적 claim pressure 기반의 세분화된 영토 점령 로직이 추가되었습니다.
+현재 Performance Guardians 단계에서는 프레임드랍을 줄이기 위해 movement, consume, pair spawn, interaction의 전체 배열 순회를 주변 sector 후보 중심으로 바꿨습니다. Canvas는 640개 sector stroke 대신 grid path를 그리고, 캔버스 해상도는 크기 변경 시에만 동기화합니다. node는 각자 안정적인 territory guard post를 배정받아 먹이가 없거나 영토가 contested 상태일 때 자기 영지를 지키는 방향으로 움직입니다. raid/alliance/absorption은 trait뿐 아니라 relation, node energy, 일부 node 흡수에도 영향을 줍니다.
 
 ## 2. 다른 PC에서 이어받기
 
@@ -57,29 +57,31 @@ npm run tauri:build
 - spontaneous/resource/sector/leader/absorption/alliance/crisis 돌연변이 분기
 - `WorldState.territories`, Sector territory 연결, territory claim/develop/contest
 - Resource signal radius, nutrition, volatility risk, affinity tags
-- scoring 기반 resource target 선택과 raid/alliance/absorption 상호작용
-- Cluster Signals UI와 영토 tint
-- Tauri v2 기본 위젯 창 설정
 - 32x20 sector grid, node/resource spatial index, schema version 4
-- EcologyState: famine, war, resource concentration, defection cooldown
-- 과밀/고압력 기반 대기근과 100~200대 population collapse
-- territory war와 resource convergence 이벤트
-- Lead Node/variant Lead Node 시각 크기 강화
+- movement, resource consume, pair spawn, interaction의 주변 sector 후보 기반 최적화
+- Canvas grid path 렌더링과 크기 변경 시 해상도 동기화
+- LocalStorage snapshot 저장 간격 완화
 - 인접 pair spawn과 부모 쿨타임
 - dominant Cluster의 일부 node를 약한 Cluster로 이동시키는 defection wave
 - 먹이 추적 vibration 완화
 - 선호 resource와 home territory proximity 중심 이동
+- node별 territory guard post 배정과 contested territory 방어 성향
+- Raid/alliance/absorption의 trait, relation, node energy, 일부 node 흡수 반영
+- Recovery Buffer, Nursery Field, Watchline, Archive Cache, Exchange Zone, Mutation Site 구조물 효과
 - 누적 claim pressure, 종족별 occupation style, defense score 기반 영토 점령
+- Cluster Signals UI와 영토 tint
+- Tauri v2 기본 위젯 창 설정
 
 검증 완료:
-- `npm test -- --run`: 7 files, 27 tests passed
+- `npm test -- --run`: 8 files, 32 tests passed
 - `npm run build`: 통과
 - `npm run lint`: 통과
 - `git diff --check`: 통과
-- 인앱 브라우저: canvas 1개 렌더링, Cluster Signals 표시, reset 후 9초 시점 node 160, clusters 8, pressure 4%, console error 0개
+- 인앱 브라우저: canvas 1개 렌더링, Cluster Signals 표시, 10초 주행 후 nodes 302, clusters 8, pressure 0%, stability 100%, console error 0개
 
 블로커:
 - 로컬 환경에 Rust/Cargo가 없어 Tauri 데스크톱 창 실행은 미검증입니다.
+- 인앱 브라우저 자동화의 read-only 평가 환경에서 `requestAnimationFrame`과 긴 timer drift 측정은 타임아웃되어 직접 FPS 숫자는 확보하지 못했습니다.
 
 다음 작업 후보:
 - Rust/Cargo 설치 후 `npm run tauri:dev`로 실제 데스크톱 위젯 창 확인
@@ -101,7 +103,7 @@ npm run tauri:build
 ## 5. 공개 체크리스트
 
 - [x] `git status --porcelain` 확인
-- [x] 현재 브랜치가 `feature/simulation/ecology-dynamics`인지 확인
+- [x] 현재 브랜치가 `feature/simulation/ecology-performance-guardians`인지 확인
 - [x] `npm test -- --run` 실행
 - [x] `npm run build` 실행
 - [x] `npm run lint` 실행
@@ -115,3 +117,4 @@ npm run tauri:build
 - Deep Ecology 계획: `docs/plans/office-eden-deep-ecology-plan.md`
 - Ecology Pressure 계획: `docs/plans/office-eden-ecology-pressure-plan.md`
 - Ecology Dynamics 계획: `docs/plans/office-eden-ecology-dynamics-plan.md`
+- Performance Guardians 계획: `docs/plans/office-eden-performance-guardians-plan.md`

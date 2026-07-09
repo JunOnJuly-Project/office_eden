@@ -1,5 +1,17 @@
 # 변경 이력
 
+## 0.5.0 - 2026-07-09
+
+- frame drop 완화를 위해 movement, resource consume, pair spawn, interaction이 전체 배열 대신 주변 sector 후보를 사용하도록 최적화했습니다.
+- Canvas 렌더링에서 매 tick 해상도 재설정을 제거하고, 640개 sector stroke를 grid path 렌더링으로 줄였습니다.
+- LocalStorage snapshot 저장 간격을 늘려 주기적인 동기 저장 hitch를 완화했습니다.
+- node별 territory guard post를 배정해 모든 node가 우두머리나 먹이만 따라 한 덩어리로 몰리지 않도록 했습니다.
+- 먹이가 없을 때는 자신의 영토 방어 위치로 돌아가며, contested territory는 guard weight가 더 강해집니다.
+- raid, alliance, absorption이 cluster trait뿐 아니라 relation, node energy, 일부 node 흡수에 영향을 주도록 확장했습니다.
+- 없는 trait이 오염될 때도 corrupted trait 흔적이 남도록 변경했습니다.
+- Recovery Buffer, Nursery Field, Watchline, Archive Cache, Exchange Zone, Mutation Site의 효과를 node와 trait에 반영했습니다.
+- Performance Guardians 회귀 테스트를 추가했습니다.
+
 ## 0.4.0 - 2026-07-09
 
 - sector grid를 32x20으로 확장하고 node/resource spatial index를 추가해 세분화 비용을 줄였습니다.

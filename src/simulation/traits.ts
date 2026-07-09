@@ -47,6 +47,8 @@ export function awardTraitXp(cluster: Cluster, traitLabel: string, amount: numbe
 
 export function contaminateTrait(cluster: Cluster, traitLabel: string, amount: number): Cluster {
   const traitId = normalizeTraitId(traitLabel)
+  const index = cluster.traitStates.findIndex((trait) => trait.id === traitId)
+  if (index < 0) return addContaminatedTrait(cluster, traitLabel, amount)
   const traits = cluster.traitStates.map((trait) => {
     if (trait.id !== traitId) return trait
     const contamination = Math.min(100, trait.contamination + amount)
@@ -54,6 +56,17 @@ export function contaminateTrait(cluster: Cluster, traitLabel: string, amount: n
     return { ...trait, source, contamination, stability: Math.max(0, trait.stability - amount * 0.4) }
   })
   return { ...cluster, traitStates: traits }
+}
+
+function addContaminatedTrait(cluster: Cluster, traitLabel: string, amount: number) {
+  const trait = createTrait(traitLabel, 'corrupted')
+  const contaminated = levelTrait({
+    ...trait,
+    xp: amount,
+    contamination: Math.min(100, amount),
+    stability: Math.max(0, trait.stability - amount * 0.4),
+  })
+  return { ...cluster, traitStates: [...cluster.traitStates, contaminated] }
 }
 
 export function fuseTraits(cluster: Cluster, first: string, second: string, hybrid: string): Cluster {

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { WORLD_HEIGHT, WORLD_WIDTH } from '../simulation/constants'
+import { SECTOR_COLUMNS, SECTOR_ROWS, WORLD_HEIGHT, WORLD_WIDTH } from '../simulation/constants'
 import type { Resource, Sector, SimulationNode, WorldState } from '../simulation/types'
 import { useSimulationStore } from '../store/simulationStore'
 
@@ -49,18 +49,24 @@ function drawWorld(canvas: HTMLCanvasElement | null, world: WorldState, size: { 
   if (!canvas || !context) return
 
   const ratio = window.devicePixelRatio || 1
-  canvas.width = Math.floor(size.width * ratio)
-  canvas.height = Math.floor(size.height * ratio)
-  canvas.style.width = `${size.width}px`
-  canvas.style.height = `${size.height}px`
+  syncCanvasSize(canvas, size, ratio)
   context.setTransform(ratio, 0, 0, ratio, 0, 0)
   paintBackground(context, size)
-  world.sectors.forEach((sector) => paintSector(context, sector, size))
-  ;(world.territories ?? []).forEach((territory) => paintTerritory(context, world, territory, size))
+  paintSectorGrid(context, size)
+  paintTerritories(context, world, size)
   world.resources.forEach((resource) => paintResource(context, resource, size))
   const leadIds = new Set(world.clusters.map((cluster) => cluster.leadNodeId).filter(Boolean))
-  world.nodes.filter((node) => !leadIds.has(node.id)).forEach((node) => paintNode(context, node, size, false))
-  world.nodes.filter((node) => leadIds.has(node.id)).forEach((node) => paintNode(context, node, size, true))
+  paintNodes(context, world.nodes, leadIds, size)
+}
+
+function syncCanvasSize(canvas: HTMLCanvasElement, size: { width: number; height: number }, ratio: number) {
+  const width = Math.floor(size.width * ratio)
+  const height = Math.floor(size.height * ratio)
+  if (canvas.width === width && canvas.height === height) return
+  canvas.width = width
+  canvas.height = height
+  canvas.style.width = `${size.width}px`
+  canvas.style.height = `${size.height}px`
 }
 
 function paintBackground(context: CanvasRenderingContext2D, size: { width: number; height: number }) {
@@ -68,21 +74,41 @@ function paintBackground(context: CanvasRenderingContext2D, size: { width: numbe
   context.fillRect(0, 0, size.width, size.height)
 }
 
-function paintSector(context: CanvasRenderingContext2D, sector: Sector, size: { width: number; height: number }) {
-  const x = scaleX(sector.x, size.width)
-  const y = scaleY(sector.y, size.height)
+function paintSectorGrid(context: CanvasRenderingContext2D, size: { width: number; height: number }) {
   context.strokeStyle = 'rgba(80, 95, 105, 0.055)'
-  context.strokeRect(x, y, scaleX(sector.width, size.width), scaleY(sector.height, size.height))
+  context.beginPath()
+  for (let col = 0; col <= SECTOR_COLUMNS; col += 1) addVerticalGridLine(context, col, size)
+  for (let row = 0; row <= SECTOR_ROWS; row += 1) addHorizontalGridLine(context, row, size)
+  context.stroke()
+}
+
+function addVerticalGridLine(context: CanvasRenderingContext2D, col: number, size: { width: number; height: number }) {
+  const x = (col / SECTOR_COLUMNS) * size.width
+  context.moveTo(x, 0)
+  context.lineTo(x, size.height)
+}
+
+function addHorizontalGridLine(context: CanvasRenderingContext2D, row: number, size: { width: number; height: number }) {
+  const y = (row / SECTOR_ROWS) * size.height
+  context.moveTo(0, y)
+  context.lineTo(size.width, y)
+}
+
+function paintTerritories(context: CanvasRenderingContext2D, world: WorldState, size: { width: number; height: number }) {
+  const sectors = new Map(world.sectors.map((sector) => [sector.id, sector]))
+  const clusters = new Map(world.clusters.map((cluster) => [cluster.id, cluster]))
+  ;(world.territories ?? []).forEach((territory) => paintTerritory(context, sectors, clusters, territory, size))
 }
 
 function paintTerritory(
   context: CanvasRenderingContext2D,
-  world: WorldState,
+  sectors: Map<string, Sector>,
+  clusters: Map<string, WorldState['clusters'][number]>,
   territory: WorldState['territories'][number],
   size: { width: number; height: number },
 ) {
-  const sector = world.sectors.find((item) => item.id === territory.sectorId)
-  const cluster = world.clusters.find((item) => item.id === territory.ownerClusterId)
+  const sector = sectors.get(territory.sectorId)
+  const cluster = clusters.get(territory.ownerClusterId)
   if (!sector || !cluster) return
   context.fillStyle = withAlpha(cluster.color, 0.08 + territory.level * 0.015)
   context.fillRect(scaleX(sector.x, size.width), scaleY(sector.y, size.height), scaleX(sector.width, size.width), scaleY(sector.height, size.height))
@@ -99,6 +125,20 @@ function paintNode(context: CanvasRenderingContext2D, node: SimulationNode, size
   context.fillStyle = withAlpha(node.color, alpha)
   const pixelSize = nodeSize(node, isLead)
   context.fillRect(scaleX(node.x, size.width), scaleY(node.y, size.height), pixelSize, pixelSize)
+}
+
+function paintNodes(
+  context: CanvasRenderingContext2D,
+  nodes: SimulationNode[],
+  leadIds: Set<string | undefined>,
+  size: { width: number; height: number },
+) {
+  const leads: SimulationNode[] = []
+  nodes.forEach((node) => {
+    if (leadIds.has(node.id)) leads.push(node)
+    else paintNode(context, node, size, false)
+  })
+  leads.forEach((node) => paintNode(context, node, size, true))
 }
 
 function scaleX(value: number, width: number) {

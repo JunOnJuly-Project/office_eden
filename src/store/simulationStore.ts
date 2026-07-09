@@ -1,5 +1,5 @@
 import { create } from 'zustand'
-import { DEFAULT_SEED } from '../simulation/constants'
+import { DEFAULT_SEED, SNAPSHOT_SAVE_INTERVAL_TICKS } from '../simulation/constants'
 import { applySimulationAction, createInitialWorld, tickWorld } from '../simulation/engine'
 import { defaultModeForRuntime } from '../simulation/runtime'
 import { archiveSnapshot, loadSnapshot, saveSnapshot } from '../simulation/storage'
@@ -49,7 +49,7 @@ function setTick(
   get: () => SimulationStore,
 ) {
   const world = tickWorld(get().world, deltaMs)
-  if (world.tickCount % 30 === 0) saveSnapshot(world)
+  if (world.tickCount % SNAPSHOT_SAVE_INTERVAL_TICKS === 0) saveSnapshot(world)
   set({ world })
 }
 

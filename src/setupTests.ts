@@ -15,6 +15,10 @@ Object.defineProperty(window, 'ResizeObserver', {
 HTMLCanvasElement.prototype.getContext = vi.fn(() => ({
   clearRect: vi.fn(),
   fillRect: vi.fn(),
+  beginPath: vi.fn(),
+  moveTo: vi.fn(),
+  lineTo: vi.fn(),
+  stroke: vi.fn(),
   strokeRect: vi.fn(),
   setTransform: vi.fn(),
   fillStyle: '',

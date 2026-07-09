@@ -26,14 +26,16 @@ function establishClaims(world: WorldState, rng: Rng): WorldState {
   let logs = world.logs
   let claimLogs = 0
   const nodeIndex = indexNodesBySector(world)
+  const claimedSectors = new Set(territories.map((territory) => territory.sectorId))
 
   for (const sector of world.sectors) {
-    if (territories.some((territory) => territory.sectorId === sector.id)) continue
+    if (claimedSectors.has(sector.id)) continue
     const nodes = nodeIndex.get(sector.id) ?? []
     const owner = dominantClusterInSector(world, nodes)
     if (!owner || !canClaim(world, sector, owner, nodes, rng)) continue
     const territory = createTerritory(owner, sector)
     territories = [...territories, territory]
+    claimedSectors.add(sector.id)
     if (world.tickCount % 24 === 0 && claimLogs < 2) {
       logs = [systemEvent('territory-claim', `Territory claim established in ${sector.name} by Cluster ${owner.code}.`), ...logs]
       claimLogs += 1
@@ -44,29 +46,38 @@ function establishClaims(world: WorldState, rng: Rng): WorldState {
 
 function developTerritories(world: WorldState, rng: Rng): WorldState {
   let resources = [...world.resources]
+  const nodeUpdates = new Map<string, SimulationNode>()
+  const nodeIndex = indexNodesBySector(world)
+  const clusterById = new Map(world.clusters.map((cluster) => [cluster.id, cluster]))
+  const sectorById = new Map(world.sectors.map((sector) => [sector.id, sector]))
   const territories = (world.territories ?? []).map((territory) => {
-    const cluster = world.clusters.find((item) => item.id === territory.ownerClusterId)
+    const cluster = clusterById.get(territory.ownerClusterId)
     if (!cluster) return territory
     const level = Math.min(5, territory.level + (territory.influence > 72 && chance(rng, 0.08) ? 1 : 0))
     const structures = structuresFor(level, cluster)
-    const sector = world.sectors.find((item) => item.id === territory.sectorId)
+    const sector = sectorById.get(territory.sectorId)
+    const nodes = sector ? nodeIndex.get(sector.id) ?? [] : []
     if (sector && structures.includes('Resource Garden') && chance(rng, 0.22)) {
       resources = [...resources, ...Array.from({ length: RESOURCE_BATCH_SIZE / 3 }, (_, index) => spawnResourceForSector(sector, rng, `TR-${world.tickCount}-${index}`))]
     }
+    applyStructureEffects(nodeUpdates, nodes, territory, structures, level)
+    const occupancy = occupancyFor(nodes, territory.ownerClusterId)
     return {
       ...territory,
       level,
       structures,
+      influence: nextInfluence(territory, level, occupancy.defenders, occupancy.intruders),
       prosperity: Math.min(100, territory.prosperity + level * 0.4),
-      defense: Math.min(100, territory.defense + level * 0.3),
-      stability: Math.min(100, territory.stability + level * 0.2),
+      defense: Math.min(100, territory.defense + level * 0.3 + occupancy.defenders * 0.08),
+      stability: Math.min(100, territory.stability + level * 0.2 + occupancy.defenders * 0.04),
     }
   })
   const clusters = world.clusters.map((cluster) => {
     const owned = territories.filter((territory) => territory.ownerClusterId === cluster.id)
-    return owned.length > 0 ? awardTraitXp({ ...cluster, territoryIds: owned.map((territory) => territory.id) }, 'Territory Pressure', owned.length * 2, 'learned') : cluster
+    const next = owned.length > 0 ? awardTraitXp({ ...cluster, territoryIds: owned.map((territory) => territory.id) }, 'Territory Pressure', owned.length * 2, 'learned') : cluster
+    return awardStructureTraits(next, owned)
   })
-  return { ...world, territories, resources, clusters }
+  return { ...world, nodes: mergeNodeUpdates(world.nodes, nodeUpdates), territories, resources, clusters }
 }
 
 function contestTerritories(world: WorldState): WorldState {
@@ -74,11 +85,13 @@ function contestTerritories(world: WorldState): WorldState {
   let contestedLogs = 0
   let shiftLogs = 0
   const nodeIndex = indexNodesBySector(world)
+  const sectorById = new Map(world.sectors.map((sector) => [sector.id, sector]))
+  const clusterById = new Map(world.clusters.map((cluster) => [cluster.id, cluster]))
   const territories = (world.territories ?? []).map((territory) => {
-    const sector = world.sectors.find((item) => item.id === territory.sectorId)
+    const sector = sectorById.get(territory.sectorId)
     if (!sector) return territory
     const nodes = nodeIndex.get(sector.id) ?? []
-    const contenders = contendersInSector(world, territory.ownerClusterId, nodes)
+    const contenders = contendersInSector(clusterById, territory.ownerClusterId, nodes)
     if (contenders.length === 0) return { ...territory, contestedBy: [], claimPressure: decayClaims(territory.claimPressure) }
     const pressure = buildClaimPressure(world, sector, territory, contenders, nodes)
     const strongest = strongestClaim(pressure)
@@ -88,7 +101,7 @@ function contestTerritories(world: WorldState): WorldState {
       contestedLogs += 1
     }
     if (strongest && strongest.value >= OCCUPATION_THRESHOLD && canShift(world, territory)) {
-      const winner = world.clusters.find((cluster) => cluster.id === strongest.clusterId)
+      const winner = clusterById.get(strongest.clusterId)
       if (!winner) return territory
       if (world.tickCount % 8 === 0 && shiftLogs < 2) {
         logs = [systemEvent('territory-shift', `${occupationLabel(styleFor(winner))} shifted ${sector.name} to Cluster ${winner.code}.`), ...logs]
@@ -118,8 +131,9 @@ function contestTerritories(world: WorldState): WorldState {
 }
 
 function refreshSectorTerritories(world: WorldState): WorldState {
+  const territoryBySector = new Map(world.territories.map((territory) => [territory.sectorId, territory]))
   const sectors = world.sectors.map((sector) => {
-    const territory = territoryForSector(world, sector.id)
+    const territory = territoryBySector.get(sector.id)
     return { ...sector, territoryId: territory?.id }
   })
   return { ...world, sectors }
@@ -133,13 +147,13 @@ function dominantClusterInSector(world: WorldState, nodes: SimulationNode[]): Cl
   return world.clusters.find((cluster) => cluster.id === clusterId)
 }
 
-function contendersInSector(world: WorldState, ownerId: string, nodes: SimulationNode[]) {
+function contendersInSector(clusters: Map<string, Cluster>, ownerId: string, nodes: SimulationNode[]) {
   const counts = new Map<string, number>()
   nodes.filter((node) => node.clusterId !== ownerId).forEach((node) => counts.set(node.clusterId, (counts.get(node.clusterId) ?? 0) + 1))
   return [...counts.entries()]
     .filter(([, count]) => count >= CONTEST_NODE_THRESHOLD)
     .sort((a, b) => b[1] - a[1])
-    .map(([clusterId]) => world.clusters.find((cluster) => cluster.id === clusterId))
+    .map(([clusterId]) => clusters.get(clusterId))
     .filter(Boolean) as Cluster[]
 }
 
@@ -170,6 +184,53 @@ function createTerritory(cluster: Cluster, sector: Sector): Territory {
     claimPressure: {},
     occupationStyle: styleFor(cluster),
   }
+}
+
+function applyStructureEffects(
+  updates: Map<string, SimulationNode>,
+  nodes: SimulationNode[],
+  territory: Territory,
+  structures: TerritoryStructure[],
+  level: number,
+) {
+  nodes
+    .filter((node) => node.clusterId === territory.ownerClusterId)
+    .forEach((node) => updates.set(node.id, applyNodeStructureEffect(updates.get(node.id) ?? node, structures, level)))
+}
+
+function applyNodeStructureEffect(node: SimulationNode, structures: TerritoryStructure[], level: number) {
+  let next = node
+  if (structures.includes('Recovery Buffer')) next = { ...next, energy: Math.min(150, next.energy + level * 0.018) }
+  if (structures.includes('Nursery Field')) next = { ...next, lastSpawnTick: next.lastSpawnTick - level * 0.18 }
+  if (structures.includes('Mutation Site')) {
+    next = { ...next, gene: { ...next.gene, volatility: Math.min(0.95, next.gene.volatility + level * 0.00025) } }
+  }
+  return next
+}
+
+function occupancyFor(nodes: SimulationNode[], ownerId: string) {
+  const defenders = nodes.filter((node) => node.clusterId === ownerId).length
+  return { defenders, intruders: nodes.length - defenders }
+}
+
+function nextInfluence(territory: Territory, level: number, defenders: number, intruders: number) {
+  return Math.min(100, Math.max(0, territory.influence + level * 0.12 + defenders * 0.18 - intruders * 0.22))
+}
+
+function awardStructureTraits(cluster: Cluster, territories: Territory[]) {
+  const structures = new Set(territories.flatMap((territory) => territory.structures))
+  let next = cluster
+  if (structures.has('Watchline')) next = awardTraitXp(next, 'Watchline', 4, 'learned')
+  if (structures.has('Recovery Buffer')) next = awardTraitXp(next, 'Recovery Pact', 3, 'learned')
+  if (structures.has('Archive Cache')) next = awardTraitXp(next, 'Crisis Memory', 3, 'learned')
+  if (structures.has('Exchange Zone')) next = awardTraitXp(next, 'Shared Routing', 3, 'allied')
+  if (structures.has('Mutation Site')) next = awardTraitXp(next, 'Trait Fork', 4, 'learned')
+  return next
+}
+
+function mergeNodeUpdates(nodes: SimulationNode[], updates: Map<string, SimulationNode>) {
+  if (updates.size === 0) return nodes
+  return nodes.map((node) => updates.get(node.id) ?? node)
 }
 
 function buildClaimPressure(

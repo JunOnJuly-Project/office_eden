@@ -27,6 +27,7 @@ export const PAIR_SPAWN_COOLDOWN_TICKS = 160
 export const BASE_ENERGY_DRAIN = 0.06
 export const RESOURCE_BATCH_SIZE = 18
 export const DEFECTION_COOLDOWN_TICKS = 520
+export const SNAPSHOT_SAVE_INTERVAL_TICKS = 120
 export const STORAGE_SCHEMA_VERSION = 4
 
 export const CLUSTER_COLORS = [

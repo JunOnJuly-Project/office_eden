@@ -20,10 +20,11 @@ import { distanceSquared, keepInsideWorld, normalize } from './geometry'
 import { resolveInteractions } from './interaction'
 import { updateLeadership } from './leadership'
 import { calculateMetrics, refreshClusters, refreshSectors } from './metrics'
-import { decideMovement } from './movement'
+import { createMovementContext, decideMovement, type MovementContext } from './movement'
 import { applyMutations } from './mutation'
 import { appendDailySummary, updateRecords } from './records'
 import { getSpeciesProfile } from './species'
+import { indexNodesBySector, nearbySectors } from './spatial'
 import { updateTerritories } from './territory'
 import { chance, createSeededRng, nextRange, pick, type Rng } from './rng'
 import type { Resource, SimulationAction, SimulationNode, WorldState } from './types'
@@ -63,12 +64,14 @@ export function applySimulationAction(world: WorldState, action: SimulationActio
 
 function advanceNodes(world: WorldState, rng: Rng, speedMultiplier: number): TickResult {
   const resources = [...world.resources]
+  const availableResourceIds = new Set(resources.map((resource) => resource.id))
+  const movementContext = createMovementContext(world, resources, availableResourceIds)
   const nodes: SimulationNode[] = []
   let terminated = 0
 
   for (const node of world.nodes) {
-    const moved = moveNode(node, world, resources, rng, speedMultiplier)
-    const fed = consumeResource(moved, world, resources)
+    const moved = moveNode(node, world, resources, movementContext, rng, speedMultiplier)
+    const fed = consumeResource(moved, world, resources, movementContext)
     if (isTerminated(fed)) {
       terminated += 1
       continue
@@ -85,8 +88,15 @@ function advanceNodes(world: WorldState, rng: Rng, speedMultiplier: number): Tic
   }
 }
 
-function moveNode(node: SimulationNode, world: WorldState, resources: Resource[], rng: Rng, speedMultiplier: number): SimulationNode {
-  const decision = decideMovement(node, world, resources)
+function moveNode(
+  node: SimulationNode,
+  world: WorldState,
+  resources: Resource[],
+  context: MovementContext,
+  rng: Rng,
+  speedMultiplier: number,
+): SimulationNode {
+  const decision = decideMovement(node, world, resources, context)
   const desired = decision.target ? decision.vector : drift(node, rng)
   const vector = smoothVector(node, desired)
   const speed = node.gene.speed * speedMultiplier * targetSpeedFactor(node, decision.target)
@@ -96,12 +106,13 @@ function moveNode(node: SimulationNode, world: WorldState, resources: Resource[]
   return { ...node, ...position, vx: vector.x, vy: vector.y, energy, age: node.age + speedMultiplier * 16.67, state: decision.target ? 'seek' : 'idle' }
 }
 
-function consumeResource(node: SimulationNode, world: WorldState, resources: Resource[]): SimulationNode {
+function consumeResource(node: SimulationNode, world: WorldState, resources: Resource[], context: MovementContext): SimulationNode {
   const range = RESOURCE_CONSUME_RADIUS ** 2
-  const index = resources.findIndex((resource) => distanceSquared(node.x, node.y, resource.x, resource.y) < range)
+  const index = consumableResourceIndex(node, resources, context, range)
   if (index < 0) return node
 
   const [resource] = resources.splice(index, 1)
+  context.availableResourceIds.delete(resource.id)
   const cluster = world.clusters.find((item) => item.id === node.clusterId)
   const profile = getSpeciesProfile(cluster?.speciesId ?? '')
   const affinity = profile.resourceAffinity[resource.type]
@@ -117,11 +128,12 @@ function spawnPairChildren(nodes: SimulationNode[], world: WorldState, rng: Rng)
   let projectedCount = next.length
   let replicated = 0
   const used = new Set<string>()
+  const nodeIndex = indexNodesBySector(world, nodes)
 
   for (const parent of nodes) {
     if (projectedCount >= world.settings.maxNodes) break
     if (used.has(parent.id) || !canSpawn(parent, world.tickCount)) continue
-    const partner = findSpawnPartner(parent, nodes, world, used)
+    const partner = findSpawnPartner(parent, nodeIndex, world, used)
     if (!partner || !canPairSpawn(parent, partner, world, projectedCount)) continue
     const child = createPairChild(parent, partner, world, rng)
     used.add(parent.id)
@@ -133,6 +145,26 @@ function spawnPairChildren(nodes: SimulationNode[], world: WorldState, rng: Rng)
   }
 
   return { nodes: next, replicated }
+}
+
+function consumableResourceIndex(
+  node: SimulationNode,
+  resources: Resource[],
+  context: MovementContext,
+  range: number,
+) {
+  for (const resource of nearbyConsumables(node, context)) {
+    if (!context.availableResourceIds.has(resource.id)) continue
+    if (distanceSquared(node.x, node.y, resource.x, resource.y) >= range) continue
+    const index = resources.findIndex((item) => item.id === resource.id)
+    if (index >= 0) return index
+  }
+  return -1
+}
+
+function nearbyConsumables(node: SimulationNode, context: MovementContext) {
+  return nearbySectors(context.world, node.x, node.y, RESOURCE_CONSUME_RADIUS * 2)
+    .flatMap((sector) => context.resourcesBySector.get(sector.id) ?? [])
 }
 
 function drift(node: SimulationNode, rng: Rng) {
@@ -167,8 +199,14 @@ function canPairSpawn(first: SimulationNode, second: SimulationNode, world: Worl
   return vitality * pressure >= BASE_REPLICATION_CHANCE
 }
 
-function findSpawnPartner(parent: SimulationNode, nodes: SimulationNode[], world: WorldState, used: Set<string>) {
-  return nodes
+function findSpawnPartner(
+  parent: SimulationNode,
+  nodeIndex: Map<string, SimulationNode[]>,
+  world: WorldState,
+  used: Set<string>,
+) {
+  return nearbySectors(world, parent.x, parent.y, PAIR_SPAWN_RADIUS)
+    .flatMap((sector) => nodeIndex.get(sector.id) ?? [])
     .filter((node) => node.id !== parent.id && node.clusterId === parent.clusterId)
     .filter((node) => !used.has(node.id) && canSpawn(node, world.tickCount))
     .filter((node) => distanceSquared(parent.x, parent.y, node.x, node.y) <= PAIR_SPAWN_RADIUS ** 2)

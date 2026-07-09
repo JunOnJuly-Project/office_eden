@@ -1,108 +1,219 @@
 import { distanceSquared, normalize } from './geometry'
-import { getSpeciesProfile } from './species'
-import { sectorCenter, sectorForPoint } from './spatial'
-import { territoryForSector } from './territory'
-import type { Resource, Sector, SimulationNode, WorldState } from './types'
+import { getSpeciesProfile, type SpeciesProfile } from './species'
+import { indexNodesBySector, indexResourcesBySector, nearbySectors, sectorCenter, sectorForPoint } from './spatial'
+import type { Cluster, Resource, Sector, SimulationNode, Territory, WorldState } from './types'
+
+const RESOURCE_SEARCH_RADIUS = 96
 
 export type MovementDecision = {
   vector: { x: number; y: number }
   target?: Resource
 }
 
-export function decideMovement(node: SimulationNode, world: WorldState, resources: Resource[]): MovementDecision {
-  const cluster = world.clusters.find((item) => item.id === node.clusterId)
+export type MovementContext = {
+  world: WorldState
+  clusterById: Map<string, Cluster>
+  leadByCluster: Map<string, SimulationNode>
+  nodesBySector: Map<string, SimulationNode[]>
+  resourcesBySector: Map<string, Resource[]>
+  territoriesBySector: Map<string, Territory>
+  ownedSectorsByCluster: Map<string, Sector[]>
+  availableResourceIds: Set<string>
+}
+
+export function createMovementContext(
+  world: WorldState,
+  resources = world.resources,
+  availableResourceIds = new Set(resources.map((resource) => resource.id)),
+): MovementContext {
+  const clusterById = new Map(world.clusters.map((cluster) => [cluster.id, cluster]))
+  const sectorById = new Map(world.sectors.map((sector) => [sector.id, sector]))
+  return {
+    world,
+    clusterById,
+    leadByCluster: leadMap(world),
+    nodesBySector: indexNodesBySector(world),
+    resourcesBySector: indexResourcesBySector(world, resources),
+    territoriesBySector: new Map(world.territories.map((territory) => [territory.sectorId, territory])),
+    ownedSectorsByCluster: ownedSectorMap(world.territories, sectorById),
+    availableResourceIds,
+  }
+}
+
+export function decideMovement(
+  node: SimulationNode,
+  world: WorldState,
+  resources: Resource[],
+  context = createMovementContext(world, resources),
+): MovementDecision {
+  const cluster = context.clusterById.get(node.clusterId)
   const profile = getSpeciesProfile(cluster?.speciesId ?? '')
-  const target = selectResource(node, world, resources)
-  const attraction = target ? normalize(target.x - node.x, target.y - node.y) : wanderVector(node)
-  const social = socialVector(node, world, profile.cohesionRadius)
-  const lead = leadVector(node, world)
-  const crowd = crowdVector(node, world, profile.separationRadius)
-  const home = homeTerritoryVector(node, world)
-  const vector = normalize(
-    attraction.x * 1.65 + social.x * profile.socialBias + lead.x * leadWeight(profile.movementStyle) + home.x * homeWeight(profile.movementStyle) + crowd.x,
-    attraction.y * 1.65 + social.y * profile.socialBias + lead.y * leadWeight(profile.movementStyle) + home.y * homeWeight(profile.movementStyle) + crowd.y,
-  )
+  const target = selectResource(node, context)
+  const guard = guardPostVector(node, context, profile)
+  const attraction = target ? normalize(target.x - node.x, target.y - node.y) : fallbackVector(node, guard)
+  const social = socialVector(node, context, profile.cohesionRadius)
+  const lead = leadVector(node, context)
+  const crowd = crowdVector(node, context, profile.separationRadius)
+  const vector = composeVector(profile, attraction, social, lead, crowd, guard)
   return { vector, target }
 }
 
-export function scoreResourceForNode(node: SimulationNode, resource: Resource, world: WorldState) {
-  const cluster = world.clusters.find((item) => item.id === node.clusterId)
+export function scoreResourceForNode(
+  node: SimulationNode,
+  resource: Resource,
+  world: WorldState,
+  context = createMovementContext(world),
+) {
+  const cluster = context.clusterById.get(node.clusterId)
   const profile = getSpeciesProfile(cluster?.speciesId ?? '')
   const sector = sectorForPoint(world, resource.x, resource.y)
   const distance = Math.sqrt(distanceSquared(node.x, node.y, resource.x, resource.y))
   if (distance > Math.max(node.gene.vision, resource.signalRadius || 0)) return -Infinity
   const affinity = profile.resourceAffinity[resource.type] * 72 + primaryFoodBonus(profile.resourceAffinity, resource.type)
   const sectorBonus = sector && profile.sectorAffinity.includes(sector.id) ? 24 : 0
-  const territory = sector ? territoryForSector(world, sector.id) : undefined
-  const territoryBonus = territory?.ownerClusterId === node.clusterId ? 40 : territory ? -14 : 0
-  const homeBonus = territoryProximityBonus(node, resource, world)
+  const territory = sector ? context.territoriesBySector.get(sector.id) : undefined
+  const territoryBonus = territory?.ownerClusterId === node.clusterId ? 48 : territory ? -18 : 0
+  const homeBonus = territoryProximityBonus(node, resource, context)
   const riskPenalty = (resource.volatilityRisk || 0) * (1 - profile.riskTolerance) * 30
   const nutrition = resource.nutrition || resource.amount
   return affinity + sectorBonus + territoryBonus + homeBonus + nutrition * 0.45 - distance * 0.42 - riskPenalty
 }
 
-function selectResource(node: SimulationNode, world: WorldState, resources: Resource[]) {
-  return resources
-    .map((resource) => ({ resource, score: scoreResourceForNode(node, resource, world) }))
-    .sort((a, b) => b.score - a.score)[0]?.resource
+function composeVector(
+  profile: SpeciesProfile,
+  attraction: { x: number; y: number },
+  social: { x: number; y: number },
+  lead: { x: number; y: number },
+  crowd: { x: number; y: number },
+  guard: { vector: { x: number; y: number }; weight: number },
+) {
+  const food = guard.weight > 0 ? 1.1 : 1.65
+  const separation = 1.05 + (1 - profile.crowdTolerance) * 0.8
+  return normalize(
+    attraction.x * food + social.x * profile.socialBias * 0.72 + lead.x * leadWeight(profile.movementStyle) + guard.vector.x * guard.weight + crowd.x * separation,
+    attraction.y * food + social.y * profile.socialBias * 0.72 + lead.y * leadWeight(profile.movementStyle) + guard.vector.y * guard.weight + crowd.y * separation,
+  )
 }
 
-function socialVector(node: SimulationNode, world: WorldState, radius: number) {
-  const neighbors = world.nodes.filter((item) => item.id !== node.id && item.clusterId === node.clusterId && distanceSquared(item.x, item.y, node.x, node.y) < radius ** 2)
+function selectResource(node: SimulationNode, context: MovementContext) {
+  let best: { resource: Resource; score: number } | undefined
+  for (const resource of candidateResources(node, context)) {
+    if (!context.availableResourceIds.has(resource.id)) continue
+    const score = scoreResourceForNode(node, resource, context.world, context)
+    if (!best || score > best.score) best = { resource, score }
+  }
+  return best?.resource
+}
+
+function candidateResources(node: SimulationNode, context: MovementContext) {
+  const radius = Math.max(node.gene.vision, RESOURCE_SEARCH_RADIUS)
+  return nearbySectors(context.world, node.x, node.y, radius).flatMap((sector) => context.resourcesBySector.get(sector.id) ?? [])
+}
+
+function socialVector(node: SimulationNode, context: MovementContext, radius: number) {
+  const neighbors = candidateNodes(node, context, radius)
+    .filter((item) => item.id !== node.id && item.clusterId === node.clusterId && distanceSquared(item.x, item.y, node.x, node.y) < radius ** 2)
   if (neighbors.length === 0) return { x: 0, y: 0 }
   const center = neighbors.reduce((sum, item) => ({ x: sum.x + item.x, y: sum.y + item.y }), { x: 0, y: 0 })
   return normalize(center.x / neighbors.length - node.x, center.y / neighbors.length - node.y)
 }
 
-function crowdVector(node: SimulationNode, world: WorldState, radius: number) {
-  const close = world.nodes.filter((item) => item.id !== node.id && distanceSquared(item.x, item.y, node.x, node.y) < radius ** 2)
+function crowdVector(node: SimulationNode, context: MovementContext, radius: number) {
+  const close = candidateNodes(node, context, radius)
+    .filter((item) => item.id !== node.id && distanceSquared(item.x, item.y, node.x, node.y) < radius ** 2)
   if (close.length === 0) return { x: 0, y: 0 }
   const push = close.reduce((sum, item) => ({ x: sum.x + node.x - item.x, y: sum.y + node.y - item.y }), { x: 0, y: 0 })
   return normalize(push.x, push.y)
 }
 
-function leadVector(node: SimulationNode, world: WorldState) {
-  const cluster = world.clusters.find((item) => item.id === node.clusterId)
-  const lead = world.nodes.find((item) => item.id === cluster?.leadNodeId)
+function candidateNodes(node: SimulationNode, context: MovementContext, radius: number) {
+  return nearbySectors(context.world, node.x, node.y, radius).flatMap((sector) => context.nodesBySector.get(sector.id) ?? [])
+}
+
+function leadVector(node: SimulationNode, context: MovementContext) {
+  const lead = context.leadByCluster.get(node.clusterId)
   if (!lead || lead.id === node.id) return { x: 0, y: 0 }
   return normalize(lead.x - node.x, lead.y - node.y)
 }
 
-function leadWeight(style: string) {
-  if (style === 'rally' || style === 'signal') return 0.9
-  if (style === 'raid') return 0.35
-  if (style === 'quiet' || style === 'peripheral') return -0.25
-  return 0.2
+function guardPostVector(node: SimulationNode, context: MovementContext, profile: SpeciesProfile) {
+  const sector = assignedOwnedSector(node, context)
+  if (!sector) return { vector: { x: 0, y: 0 }, weight: 0 }
+  const point = guardPoint(node.id, sector)
+  const territory = context.territoriesBySector.get(sector.id)
+  const contested = Boolean(territory?.contestedBy.length)
+  return { vector: normalize(point.x - node.x, point.y - node.y), weight: guardWeight(profile.movementStyle, contested) }
 }
 
-function homeWeight(style: string) {
-  if (style === 'rally' || style === 'efficient') return 0.55
-  if (style === 'raid') return 0.22
-  if (style === 'peripheral' || style === 'quiet') return 0.35
-  return 0.42
+function assignedOwnedSector(node: SimulationNode, context: MovementContext) {
+  const sectors = context.ownedSectorsByCluster.get(node.clusterId) ?? []
+  if (sectors.length === 0) return undefined
+  const contested = sectors.filter((sector) => context.territoriesBySector.get(sector.id)?.contestedBy.length)
+  const candidates = contested.length > 0 ? contested : sectors
+  return candidates[stableIndex(node.id, candidates.length)]
 }
 
-function homeTerritoryVector(node: SimulationNode, world: WorldState) {
-  const sector = nearestOwnedSector(node, world)
-  if (!sector) return { x: 0, y: 0 }
-  const center = sectorCenter(sector)
-  return normalize(center.x - node.x, center.y - node.y)
+function nearestOwnedSector(node: SimulationNode, context: MovementContext): Sector | undefined {
+  const sectors = context.ownedSectorsByCluster.get(node.clusterId) ?? []
+  return sectors.reduce((best, sector) => closerSector(node, sector, best), undefined as Sector | undefined)
 }
 
-function territoryProximityBonus(node: SimulationNode, resource: Resource, world: WorldState) {
-  const sector = nearestOwnedSector(node, world)
+function closerSector(node: SimulationNode, sector: Sector, best?: Sector) {
+  if (!best) return sector
+  const current = distanceSquared(node.x, node.y, sectorCenter(sector).x, sectorCenter(sector).y)
+  const previous = distanceSquared(node.x, node.y, sectorCenter(best).x, sectorCenter(best).y)
+  return current < previous ? sector : best
+}
+
+function territoryProximityBonus(node: SimulationNode, resource: Resource, context: MovementContext) {
+  const sector = assignedOwnedSector(node, context) ?? nearestOwnedSector(node, context)
   if (!sector) return 0
   const center = sectorCenter(sector)
   const distance = Math.sqrt(distanceSquared(resource.x, resource.y, center.x, center.y))
-  return Math.max(0, 26 - distance * 0.12)
+  return Math.max(0, 34 - distance * 0.13)
 }
 
-function nearestOwnedSector(node: SimulationNode, world: WorldState): Sector | undefined {
-  return world.territories
-    .filter((territory) => territory.ownerClusterId === node.clusterId)
-    .map((territory) => world.sectors.find((sector) => sector.id === territory.sectorId))
-    .filter(Boolean)
-    .sort((a, b) => distanceSquared(node.x, node.y, sectorCenter(a!).x, sectorCenter(a!).y) - distanceSquared(node.x, node.y, sectorCenter(b!).x, sectorCenter(b!).y))[0]
+function leadWeight(style: string) {
+  if (style === 'rally' || style === 'signal') return 0.58
+  if (style === 'raid') return 0.18
+  if (style === 'quiet' || style === 'peripheral') return -0.12
+  return 0.12
+}
+
+function guardWeight(style: string, contested: boolean) {
+  const bonus = contested ? 0.55 : 0
+  if (style === 'rally' || style === 'efficient') return 0.9 + bonus
+  if (style === 'signal') return 0.78 + bonus
+  if (style === 'quiet') return 0.72 + bonus
+  if (style === 'peripheral' || style === 'long-range') return 0.56 + bonus
+  if (style === 'raid') return 0.34 + bonus
+  return 0.66 + bonus
+}
+
+function guardPoint(nodeId: string, sector: Sector) {
+  const hash = stableHash(nodeId)
+  const offsetX = ((hash % 5) - 2) * sector.width * 0.14
+  const offsetY = (((hash / 5) % 5) - 2) * sector.height * 0.14
+  const center = sectorCenter(sector)
+  return { x: center.x + offsetX, y: center.y + offsetY }
+}
+
+function ownedSectorMap(territories: Territory[], sectors: Map<string, Sector>) {
+  const map = new Map<string, Sector[]>()
+  territories.forEach((territory) => {
+    const sector = sectors.get(territory.sectorId)
+    if (!sector) return
+    map.set(territory.ownerClusterId, [...(map.get(territory.ownerClusterId) ?? []), sector])
+  })
+  return map
+}
+
+function leadMap(world: WorldState) {
+  const nodeById = new Map(world.nodes.map((node) => [node.id, node]))
+  return new Map(world.clusters.flatMap((cluster) => {
+    const lead = cluster.leadNodeId ? nodeById.get(cluster.leadNodeId) : undefined
+    return lead ? [[cluster.id, lead] as const] : []
+  }))
 }
 
 function primaryFoodBonus(affinity: Record<string, number>, type: string) {
@@ -110,6 +221,18 @@ function primaryFoodBonus(affinity: Record<string, number>, type: string) {
   return affinity[type] === best ? 28 : 0
 }
 
+function stableIndex(value: string, size: number) {
+  return stableHash(value) % Math.max(1, size)
+}
+
+function stableHash(value: string) {
+  return [...value].reduce((hash, char) => (hash * 31 + char.charCodeAt(0)) >>> 0, 7)
+}
+
 function wanderVector(node: SimulationNode) {
   return normalize(node.vx || 0.2, node.vy || 0.2)
+}
+
+function fallbackVector(node: SimulationNode, guard: { vector: { x: number; y: number }; weight: number }) {
+  return guard.weight > 0 ? guard.vector : wanderVector(node)
 }
