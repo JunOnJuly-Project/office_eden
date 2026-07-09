@@ -6,12 +6,14 @@ export function updateLeadership(world: WorldState, rng: Rng): WorldState {
   let logs = world.logs
   const clusters = world.clusters.map((cluster) => {
     const nodes = world.nodes.filter((node) => node.clusterId === cluster.id)
-    const lead = selectLeadNode(nodes)
+    const currentLead = nodes.find((node) => node.id === cluster.leadNodeId)
+    const lead = currentLead ?? selectLeadNode(nodes)
     if (!lead) return { ...cluster, leadNodeId: undefined, leadProfile: undefined }
 
-    const changed = cluster.leadNodeId && cluster.leadNodeId !== lead.id
+    const changed = Boolean(cluster.leadNodeId) && cluster.leadNodeId !== lead.id
     const reason = lead.isVariant ? 'variant dominance' : 'longest active signal'
-    const leadProfile = { nodeId: lead.id, score: leadScore(lead), since: Date.now(), reason }
+    const since = currentLead ? cluster.leadProfile?.since ?? Date.now() : Date.now()
+    const leadProfile = { nodeId: lead.id, score: leadScore(lead), since, reason }
     let next = awardTraitXp({ ...cluster, leadNodeId: lead.id, leadProfile }, lead.isVariant ? 'Variant Drift' : 'Crisis Memory', lead.isVariant ? 8 : 3, 'learned')
 
     if (changed && chance(rng, 0.45)) {

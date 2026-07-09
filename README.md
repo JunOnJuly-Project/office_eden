@@ -1,8 +1,8 @@
 # Office Eden
 
-Office Eden은 업무 화면 한쪽에 켜둘 수 있는 미니멀 자율 생태계 시뮬레이션입니다. 작은 Node들이 Resource를 찾고, 복제하고, 사라지며 Cluster 단위의 습성과 기록을 남깁니다.
+Office Eden은 업무 화면 한쪽에 켜두는 미니멀 자율 생태계 시뮬레이션입니다. 작은 Node들이 Resource를 찾고, 번식하고, 약탈하거나 동맹을 맺고, 영토를 차지하면서 Cluster 단위의 성격과 역사를 만들어 갑니다.
 
-현재 버전은 Deep Ecology + Ecology Pressure 단계입니다. 8개 종족은 서로 다른 먹이 선호, 이동 성향, 사회성, 충돌 성향, 돌연변이 성향을 가지며 Lead Node, 돌연변이, trait 융화/오염, 영토 claim/contest, 대기근, 전쟁, resource pocket 이벤트가 시뮬레이션에 반영됩니다.
+현재 버전은 Deep Ecology, Ecology Pressure, Ecology Dynamics 단계가 적용되어 있습니다. 8개 종족은 서로 다른 먹이 선호, 이동 성향, 사회성, 충돌 성향, 돌연변이 성향을 가지며 Lead Node, 돌연변이, trait 융화/오염, 영토 claim/contest, 대기근, 전쟁, resource pocket, 변절 wave가 시뮬레이션에 반영됩니다.
 
 ## 실행
 
@@ -22,7 +22,7 @@ npm run tauri:dev
 npm run tauri:build
 ```
 
-Tauri 실행에는 Rust와 Cargo가 필요합니다. 현재 세션에서는 `cargo`가 설치되어 있지 않아 `npm run tauri:dev` 런타임 확인은 완료하지 못했습니다.
+Tauri 실행에는 Rust와 Cargo가 필요합니다. 현재 검증 환경에서는 `cargo`가 설치되어 있지 않아 실제 데스크톱 창 실행은 완료하지 못했습니다.
 
 ## 검증
 
@@ -37,16 +37,20 @@ npm run lint
 - Canvas 기반 Pixel Field와 영토 tint 표시
 - Dashboard Mode와 Mini Widget Mode
 - 8개 `SpeciesProfile`: Blue, Olive, Amber, Violet, Rose, Teal, Slate, Khaki
-- 15x15 세밀 sector grid와 작은 영토 claim/contest
-- Cluster별 Lead Node 선출, 승계 기록, variant Lead 동화 파동
-- Lead Node 시각 크기 강화
+- 32x20 micro sector grid와 spatial index 기반 sector/resource/node 집계
+- Cluster별 Lead Node 유지, 승계 기록, variant Lead 동화 파동
+- Lead Node 자연사 제거와 생존 보정
+- 인접한 같은 Cluster 두 Node 사이의 쿨타임 기반 pair spawn
 - Trait XP, level, stability, contamination, dormant 상태
-- 돌연변이 lineage와 종족 일부 동화
-- 영토 claim, 발전, resource garden, contested sector 이벤트
+- 돌연변이 lineage와 종족 일부 동화, 분화 후보 기록
+- 점령, 약탈, 흡수, 동맹에 따른 trait 강화/약화/융화/오염
+- territory claim, 발전, defense, nursery, watchline, archive cache, mutation site 효과
+- 누적 claim pressure 기반의 세분화된 영토 점령/방어/붕괴
 - 과밀/고압력 기반 대기근, territory war, resource convergence 이벤트
-- 대기근 이후 node population이 100~200대까지 흔들릴 수 있는 pressure 모델
-- 먹이 선호, signal radius, 영토 소유권, Lead influence를 반영한 resource scoring
-- LocalStorage snapshot/archive, schema version 3
+- dominant Cluster를 흔드는 defection wave 이벤트
+- 선호 먹이, signal radius, 영토 소유권, Lead influence, home territory를 반영한 movement scoring
+- vibration 완화를 위한 velocity smoothing과 target slowdown
+- LocalStorage snapshot/archive, schema version 4
 
 ## 문서
 
@@ -54,3 +58,4 @@ npm run lint
 - MVP 계획: [docs/plans/office-eden-mvp-plan.md](./docs/plans/office-eden-mvp-plan.md)
 - Deep Ecology 계획: [docs/plans/office-eden-deep-ecology-plan.md](./docs/plans/office-eden-deep-ecology-plan.md)
 - Ecology Pressure 계획: [docs/plans/office-eden-ecology-pressure-plan.md](./docs/plans/office-eden-ecology-pressure-plan.md)
+- Ecology Dynamics 계획: [docs/plans/office-eden-ecology-dynamics-plan.md](./docs/plans/office-eden-ecology-dynamics-plan.md)

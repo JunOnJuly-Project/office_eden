@@ -3,6 +3,7 @@ import {
   INITIAL_RESOURCE_COUNT,
   MAX_NODES,
   MAX_RESOURCES,
+  PAIR_SPAWN_COOLDOWN_TICKS,
   SECTOR_COLUMNS,
   SECTOR_ROWS,
   STORAGE_SCHEMA_VERSION,
@@ -33,7 +34,7 @@ export function buildInitialWorld(seed: string, rng: Rng): WorldState {
     resources,
     sectors,
     territories: [],
-    ecology: { famineUntilTick: 0, warUntilTick: 0, concentrationUntilTick: 0 },
+    ecology: { famineUntilTick: 0, warUntilTick: 0, concentrationUntilTick: 0, lastDefectionTick: 0 },
     logs: [systemLog(now, 'Boot phase initialized.')],
     metrics: emptyMetrics,
     records: { dailySummaries: [] },
@@ -105,6 +106,7 @@ export function createChild(parent: SimulationNode, rng: Rng, id: string): Simul
     gene: mutateGene(parent.gene, rng, parent.gene.volatility * 0.15),
     parentIds: [parent.id],
     childIds: [],
+    lastSpawnTick: -PAIR_SPAWN_COOLDOWN_TICKS,
   }
 }
 
@@ -176,6 +178,7 @@ function createNode(id: string, cluster: Cluster, rng: Rng, generation: number):
     isVariant: false,
     leadership: nextRange(rng, 0.08, 0.28),
     influenceRadius: 24,
+    lastSpawnTick: -PAIR_SPAWN_COOLDOWN_TICKS,
   }
 }
 

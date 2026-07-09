@@ -1,4 +1,5 @@
 import {
+  DEFECTION_COOLDOWN_TICKS,
   FAMINE_DURATION_TICKS,
   MAX_RESOURCES,
   RESOURCE_BATCH_SIZE,
@@ -15,6 +16,7 @@ type DirectorEvent = {
   message: string
   sector?: Sector
   clusterId?: string
+  targetClusterId?: string
 }
 
 export function evaluateDirector(world: WorldState, rng: Rng): DirectorEvent | undefined {
@@ -22,6 +24,7 @@ export function evaluateDirector(world: WorldState, rng: Rng): DirectorEvent | u
   if (deprecated) return deprecationEvent(deprecated.id, deprecated.code)
   if (shouldGreatFamine(world, rng)) return greatFamineEvent(world)
   if (shouldTerritoryWar(world, rng)) return territoryWarEvent(world)
+  if (shouldDefectionWave(world, rng)) return defectionEvent(world)
   if (world.metrics.dominance >= 45) return dominantEvent(world)
   if (world.metrics.stability < 46 && world.metrics.nodeCount < 90) return recoveryEvent()
   if (world.metrics.resourcePressure > 58) return droughtEvent(world)
@@ -35,6 +38,7 @@ export function applyDirectorEvent(world: WorldState, event: DirectorEvent, rng:
   const prepared = { ...world, logs: [toLog(event, now), ...world.logs], clock: { ...world.clock, lastEventAt: now } }
   if (event.type === 'great-famine') return applyGreatFamine(prepared, event, rng)
   if (event.type === 'territory-war') return applyTerritoryWar(prepared, event, rng)
+  if (event.type === 'defection-wave') return applyDefectionWave(prepared, event, rng)
   if (event.type === 'resource-convergence') return applyResourceConvergence(prepared, event, rng)
   if (event.type === 'resource-drought') return applyResourceDrought(prepared, event, rng)
   if (event.type === 'resource-surge' && event.sector) {
@@ -73,6 +77,17 @@ function territoryWarEvent(world: WorldState): DirectorEvent {
   return { type: 'territory-war', sector, message: `Territory war front erupted in ${sector.name}.` }
 }
 
+function defectionEvent(world: WorldState): DirectorEvent {
+  const source = dominantCluster(world)
+  const target = weakestCluster(world, source?.id)
+  return {
+    type: 'defection-wave',
+    clusterId: source?.id,
+    targetClusterId: target?.id,
+    message: `Defection wave split Cluster ${source?.code ?? '-'} toward Cluster ${target?.code ?? '-'}.`,
+  }
+}
+
 function convergenceEvent(world: WorldState, rng: Rng): DirectorEvent {
   const sector = pick(world.sectors, rng)
   return { type: 'resource-convergence', sector, message: `Resource pocket condensed in ${sector.name}.` }
@@ -104,6 +119,16 @@ function shouldTerritoryWar(world: WorldState, rng: Rng) {
   return (contested >= 2 && chance(rng, 0.42 + pressure * 0.24)) || (world.metrics.resourcePressure > 58 && chance(rng, 0.22))
 }
 
+function shouldDefectionWave(world: WorldState, rng: Rng) {
+  if (world.tickCount - (world.ecology.lastDefectionTick ?? 0) < DEFECTION_COOLDOWN_TICKS) return false
+  const activeClusters = world.clusters.filter((cluster) => cluster.population > 0)
+  const dominant = dominantCluster(world)
+  const canSplit = Boolean(dominant && weakestCluster(world, dominant.id) && world.metrics.nodeCount > 120)
+  const monopoly = world.metrics.dominance >= 68 && chance(rng, 0.68)
+  const lowDiversity = activeClusters.length <= 4 && world.metrics.nodeCount > 160 && chance(rng, 0.56)
+  return canSplit && (monopoly || lowDiversity)
+}
+
 function shouldResourceConvergence(world: WorldState, rng: Rng) {
   if (isResourceConcentrated(world) || isFamineActive(world)) return false
   const scarcity = world.metrics.resourcePressure > 34 && chance(rng, 0.22)
@@ -113,7 +138,8 @@ function shouldResourceConvergence(world: WorldState, rng: Rng) {
 
 function applyGreatFamine(world: WorldState, event: DirectorEvent, rng: Rng): WorldState {
   const resources = keepResourceShare(world.resources, rng, 0.34)
-  const nodes = collapseHungryNodes(world.nodes, rng, world.metrics.resourcePressure)
+  const leadIds = new Set(world.clusters.map((cluster) => cluster.leadNodeId).filter((id): id is string => Boolean(id)))
+  const nodes = collapseHungryNodes(world.nodes, rng, world.metrics.resourcePressure, leadIds)
   return {
     ...world,
     nodes,
@@ -130,8 +156,19 @@ function applyGreatFamine(world: WorldState, event: DirectorEvent, rng: Rng): Wo
 
 function applyTerritoryWar(world: WorldState, event: DirectorEvent, rng: Rng): WorldState {
   const sector = event.sector
-  const nodes = sector ? resolveWarCasualties(world.nodes, sector, rng) : world.nodes
+  const nodes = sector ? resolveWarCasualties(world, sector, rng) : world.nodes
   return { ...world, nodes, ecology: { ...world.ecology, warUntilTick: world.tickCount + WAR_DURATION_TICKS } }
+}
+
+function applyDefectionWave(world: WorldState, event: DirectorEvent, rng: Rng): WorldState {
+  const source = world.clusters.find((cluster) => cluster.id === event.clusterId)
+  const target = world.clusters.find((cluster) => cluster.id === event.targetClusterId)
+  if (!source || !target) return world
+  const candidates = world.nodes.filter((node) => node.clusterId === source.id && node.id !== source.leadNodeId)
+  const count = Math.max(2, Math.floor(candidates.length * defectionRate(world)))
+  const selected = new Set(pickDefectors(candidates, count, rng).map((node) => node.id))
+  const nodes = world.nodes.map((node) => selected.has(node.id) ? defectNode(node, target.id, target.color) : node)
+  return { ...world, nodes, ecology: { ...world.ecology, lastDefectionTick: world.tickCount } }
 }
 
 function applyResourceConvergence(world: WorldState, event: DirectorEvent, rng: Rng): WorldState {
@@ -151,20 +188,25 @@ function applyResourceDrought(world: WorldState, event: DirectorEvent, rng: Rng)
   return { ...world, resources }
 }
 
-function collapseHungryNodes(nodes: SimulationNode[], rng: Rng, resourcePressure: number) {
+function collapseHungryNodes(nodes: SimulationNode[], rng: Rng, resourcePressure: number, leadIds: Set<string>) {
   const collapse = Math.min(0.42, Math.max(0.14, resourcePressure / 220 + Math.max(0, nodes.length - 240) / 720))
   return nodes
-    .map((node) => ({ ...node, energy: node.energy - 7 - (1 - node.gene.resilience) * 12, state: 'avoid' as const }))
-    .filter((node) => node.energy > 4 && chance(rng, Math.max(0.42, 1 - collapse + node.gene.resilience * 0.34)))
+    .map((node) => {
+      const leadBuffer = leadIds.has(node.id) ? 0.45 : 1
+      return { ...node, energy: node.energy - (7 + (1 - node.gene.resilience) * 12) * leadBuffer, state: 'avoid' as const }
+    })
+    .filter((node) => leadIds.has(node.id) || (node.energy > 4 && chance(rng, Math.max(0.42, 1 - collapse + node.gene.resilience * 0.34))))
 }
 
-function resolveWarCasualties(nodes: SimulationNode[], sector: Sector, rng: Rng) {
-  return nodes
+function resolveWarCasualties(world: WorldState, sector: Sector, rng: Rng) {
+  const leadIds = new Set(world.clusters.map((cluster) => cluster.leadNodeId).filter((id): id is string => Boolean(id)))
+  return world.nodes
     .map((node) => {
       if (!containsNode(sector, node)) return node
-      return { ...node, energy: node.energy - 8 - node.gene.aggression * 8, state: 'avoid' as const }
+      const leadBuffer = leadIds.has(node.id) ? 0.45 : 1
+      return { ...node, energy: node.energy - (8 + node.gene.aggression * 8) * leadBuffer, state: 'avoid' as const }
     })
-    .filter((node) => !containsNode(sector, node) || chance(rng, 0.5 + node.gene.resilience * 0.32))
+    .filter((node) => leadIds.has(node.id) || !containsNode(sector, node) || chance(rng, 0.5 + node.gene.resilience * 0.32))
 }
 
 function keepResourceShare(resources: Resource[], rng: Rng, share: number) {
@@ -173,6 +215,35 @@ function keepResourceShare(resources: Resource[], rng: Rng, share: number) {
 
 function crowdedSector(world: WorldState) {
   return [...world.sectors].sort((a, b) => b.nodeDensity - a.nodeDensity)[0] ?? world.sectors[0]
+}
+
+function dominantCluster(world: WorldState) {
+  return [...world.clusters].sort((a, b) => b.population - a.population)[0]
+}
+
+function weakestCluster(world: WorldState, excludedId: string | undefined) {
+  return [...world.clusters].filter((cluster) => cluster.id !== excludedId).sort((a, b) => a.population - b.population)[0]
+}
+
+function defectionRate(world: WorldState) {
+  return Math.min(0.22, 0.08 + Math.max(0, world.metrics.dominance - 60) / 180)
+}
+
+function pickDefectors(nodes: SimulationNode[], count: number, rng: Rng) {
+  return [...nodes]
+    .sort((a, b) => a.energy - b.energy || rng() - 0.5)
+    .slice(0, count)
+}
+
+function defectNode(node: SimulationNode, clusterId: string, color: string): SimulationNode {
+  return {
+    ...node,
+    clusterId,
+    color,
+    state: 'avoid',
+    energy: Math.max(18, node.energy * 0.82),
+    lastSpawnTick: node.lastSpawnTick + 40,
+  }
 }
 
 function contestedSector(world: WorldState) {

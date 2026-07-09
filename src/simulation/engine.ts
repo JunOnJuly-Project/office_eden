@@ -4,6 +4,8 @@ import {
   CYCLE_INTERVAL_MS,
   LOG_LIMIT,
   MAX_RESOURCES,
+  PAIR_SPAWN_COOLDOWN_TICKS,
+  PAIR_SPAWN_RADIUS,
   REPLICATION_COST,
   REPLICATION_ENERGY,
   RESOURCE_BATCH_SIZE,
@@ -63,33 +65,31 @@ function advanceNodes(world: WorldState, rng: Rng, speedMultiplier: number): Tic
   const resources = [...world.resources]
   const nodes: SimulationNode[] = []
   let terminated = 0
-  let replicated = 0
-  let projectedCount = world.nodes.length
 
   for (const node of world.nodes) {
     const moved = moveNode(node, world, resources, rng, speedMultiplier)
     const fed = consumeResource(moved, world, resources)
     if (isTerminated(fed)) {
       terminated += 1
-      projectedCount -= 1
       continue
     }
-    const child = maybeReplicate(fed, world, rng, projectedCount)
-    nodes.push(child.parent)
-    if (child.node) {
-      nodes.push(child.node)
-      replicated += 1
-      projectedCount += 1
-    }
+    nodes.push(fed)
   }
+  const spawned = spawnPairChildren(nodes, world, rng)
   const agedResources = ageResources(resources, speedMultiplier)
-  return { nodes, resources: replenishResources(world, agedResources, rng), terminated, replicated }
+  return {
+    nodes: spawned.nodes,
+    resources: replenishResources({ ...world, nodes: spawned.nodes }, agedResources, rng),
+    terminated,
+    replicated: spawned.replicated,
+  }
 }
 
 function moveNode(node: SimulationNode, world: WorldState, resources: Resource[], rng: Rng, speedMultiplier: number): SimulationNode {
   const decision = decideMovement(node, world, resources)
-  const vector = decision.target ? decision.vector : drift(node, rng)
-  const speed = node.gene.speed * speedMultiplier
+  const desired = decision.target ? decision.vector : drift(node, rng)
+  const vector = smoothVector(node, desired)
+  const speed = node.gene.speed * speedMultiplier * targetSpeedFactor(node, decision.target)
   const position = keepInsideWorld(node.x + vector.x * speed, node.y + vector.y * speed)
   const drain = BASE_ENERGY_DRAIN * speedMultiplier * energyDrainMultiplier(world)
   const energy = node.energy - drain * (1.2 - node.gene.efficiency)
@@ -112,16 +112,27 @@ function consumeResource(node: SimulationNode, world: WorldState, resources: Res
   return { ...node, energy: Math.min(150, node.energy + bonus), gene: { ...node.gene, volatility: Math.min(0.95, node.gene.volatility + volatility) }, state: 'group' }
 }
 
-function maybeReplicate(node: SimulationNode, world: WorldState, rng: Rng, projectedCount: number) {
-  const canReplicate = node.energy >= REPLICATION_ENERGY && projectedCount < world.settings.maxNodes
-  const pressureFactor = replicationPressureFactor(world, projectedCount)
-  const shouldReplicate = canReplicate && chance(rng, node.gene.replication * BASE_REPLICATION_CHANCE * pressureFactor)
-  if (!shouldReplicate) return { parent: node }
+function spawnPairChildren(nodes: SimulationNode[], world: WorldState, rng: Rng) {
+  let next = [...nodes]
+  let projectedCount = next.length
+  let replicated = 0
+  const used = new Set<string>()
 
-  const childId = `N-${world.tickCount}-${node.id}-${Math.floor(rng() * 10_000)}`
-  const child = createChild(node, rng, childId)
-  const parent = { ...node, energy: node.energy - REPLICATION_COST, childIds: [...node.childIds, child.id] }
-  return { parent, node: child }
+  for (const parent of nodes) {
+    if (projectedCount >= world.settings.maxNodes) break
+    if (used.has(parent.id) || !canSpawn(parent, world.tickCount)) continue
+    const partner = findSpawnPartner(parent, nodes, world, used)
+    if (!partner || !canPairSpawn(parent, partner, world, projectedCount)) continue
+    const child = createPairChild(parent, partner, world, rng)
+    used.add(parent.id)
+    used.add(partner.id)
+    next = applySpawnCost(next, parent.id, partner.id, child, world.tickCount)
+    next.push(child)
+    projectedCount += 1
+    replicated += 1
+  }
+
+  return { nodes: next, replicated }
 }
 
 function drift(node: SimulationNode, rng: Rng) {
@@ -133,7 +144,60 @@ function drift(node: SimulationNode, rng: Rng) {
 
 function isTerminated(node: SimulationNode) {
   const outside = node.x < 0 || node.x > WORLD_WIDTH || node.y < 0 || node.y > WORLD_HEIGHT
-  return node.energy <= 0 || node.age >= node.gene.lifespan || outside
+  return node.energy <= 0 || outside
+}
+
+function smoothVector(node: SimulationNode, desired: { x: number; y: number }) {
+  return normalize(node.vx * 0.68 + desired.x * 0.32, node.vy * 0.68 + desired.y * 0.32)
+}
+
+function targetSpeedFactor(node: SimulationNode, target: Resource | undefined) {
+  if (!target) return 1
+  const distance = Math.sqrt(distanceSquared(node.x, node.y, target.x, target.y))
+  return Math.max(0.38, Math.min(1, distance / 18))
+}
+
+function canSpawn(node: SimulationNode, tickCount: number) {
+  return node.energy >= REPLICATION_ENERGY && tickCount - node.lastSpawnTick >= PAIR_SPAWN_COOLDOWN_TICKS
+}
+
+function canPairSpawn(first: SimulationNode, second: SimulationNode, world: WorldState, projectedCount: number) {
+  const pressure = replicationPressureFactor(world, projectedCount)
+  const vitality = (first.gene.replication + second.gene.replication) * 0.5
+  return vitality * pressure >= BASE_REPLICATION_CHANCE
+}
+
+function findSpawnPartner(parent: SimulationNode, nodes: SimulationNode[], world: WorldState, used: Set<string>) {
+  return nodes
+    .filter((node) => node.id !== parent.id && node.clusterId === parent.clusterId)
+    .filter((node) => !used.has(node.id) && canSpawn(node, world.tickCount))
+    .filter((node) => distanceSquared(parent.x, parent.y, node.x, node.y) <= PAIR_SPAWN_RADIUS ** 2)
+    .sort((a, b) => distanceSquared(parent.x, parent.y, a.x, a.y) - distanceSquared(parent.x, parent.y, b.x, b.y))[0]
+}
+
+function createPairChild(first: SimulationNode, second: SimulationNode, world: WorldState, rng: Rng) {
+  const parent = first.energy >= second.energy ? first : second
+  const childId = `N-${world.tickCount}-${first.id}-${second.id}-${Math.floor(rng() * 10_000)}`
+  const child = createChild(parent, rng, childId)
+  return {
+    ...child,
+    x: (first.x + second.x) * 0.5 + nextRange(rng, -2, 2),
+    y: (first.y + second.y) * 0.5 + nextRange(rng, -2, 2),
+    parentIds: [first.id, second.id],
+    lastSpawnTick: world.tickCount,
+  }
+}
+
+function applySpawnCost(nodes: SimulationNode[], firstId: string, secondId: string, child: SimulationNode, tickCount: number) {
+  return nodes.map((node) => {
+    if (node.id !== firstId && node.id !== secondId) return node
+    return {
+      ...node,
+      energy: node.energy - REPLICATION_COST * 0.5,
+      childIds: [...node.childIds, child.id],
+      lastSpawnTick: tickCount,
+    }
+  })
 }
 
 function ageResources(resources: Resource[], speedMultiplier: number) {

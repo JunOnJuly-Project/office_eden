@@ -1,4 +1,5 @@
 import { WORLD_HEIGHT, WORLD_WIDTH } from './constants'
+import { indexNodesBySector, indexResourcesBySector } from './spatial'
 import type { Cluster, Metrics, Sector, SimulationNode, WorldState } from './types'
 import { awardTraitXp } from './traits'
 
@@ -26,18 +27,21 @@ export function calculateMetrics(world: WorldState, terminated: number, replicat
 }
 
 export function refreshClusters(world: WorldState): Cluster[] {
+  const nodeIndex = indexNodesBySector(world)
   return world.clusters.map((cluster) => {
     const nodes = world.nodes.filter((node) => node.clusterId === cluster.id)
     const peakPopulation = Math.max(cluster.peakPopulation, nodes.length)
-    const dominantSectors = dominantSectorsFor(world, nodes)
+    const dominantSectors = dominantSectorsFor(world, cluster.id, nodeIndex)
     return traitsFor({ ...cluster, population: nodes.length, peakPopulation, dominantSectors }, nodes)
   })
 }
 
 export function refreshSectors(world: WorldState): Sector[] {
+  const nodeIndex = indexNodesBySector(world)
+  const resourceIndex = indexResourcesBySector(world)
   return world.sectors.map((sector) => {
-    const nodes = world.nodes.filter((node) => contains(sector, node.x, node.y))
-    const resources = world.resources.filter((resource) => contains(sector, resource.x, resource.y))
+    const nodes = nodeIndex.get(sector.id) ?? []
+    const resources = resourceIndex.get(sector.id) ?? []
     const areaShare = (sector.width * sector.height) / (WORLD_WIDTH * WORLD_HEIGHT)
     const expectedNodes = Math.max(1, world.nodes.length * areaShare)
     const expectedResources = Math.max(1, world.resources.length * areaShare)
@@ -92,15 +96,11 @@ function average(values: number[]) {
   return values.reduce((sum, value) => sum + value, 0) / values.length
 }
 
-function contains(sector: Sector, x: number, y: number) {
-  return x >= sector.x && x <= sector.x + sector.width && y >= sector.y && y <= sector.y + sector.height
-}
-
-function dominantSectorsFor(world: WorldState, nodes: SimulationNode[]) {
+function dominantSectorsFor(world: WorldState, clusterId: string, nodeIndex: Map<string, SimulationNode[]>) {
   return world.sectors
     .map((sector) => ({
       sectorId: sector.id,
-      count: nodes.filter((node) => contains(sector, node.x, node.y)).length,
+      count: (nodeIndex.get(sector.id) ?? []).filter((node) => node.clusterId === clusterId).length,
     }))
     .filter((entry) => entry.count >= 2)
     .sort((a, b) => b.count - a.count)

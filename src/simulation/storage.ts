@@ -40,6 +40,7 @@ function isDeepEcologySnapshot(snapshot: WorldState) {
     && typeof snapshot.ecology?.famineUntilTick === 'number'
     && snapshot.sectors.length === SECTOR_COLUMNS * SECTOR_ROWS
     && snapshot.clusters.every((cluster) => Array.isArray(cluster.traitStates) && typeof cluster.speciesId === 'string')
-    && snapshot.nodes.every((node) => typeof node.isVariant === 'boolean')
+    && snapshot.nodes.every((node) => typeof node.isVariant === 'boolean' && typeof node.lastSpawnTick === 'number')
     && snapshot.resources.every((resource) => typeof resource.signalRadius === 'number')
+    && snapshot.territories.every((territory) => typeof territory.claimPressure === 'object' && typeof territory.occupationStyle === 'string')
 }

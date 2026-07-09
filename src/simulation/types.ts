@@ -19,6 +19,7 @@ export type TerritoryStructure =
   | 'Exchange Zone'
   | 'Archive Cache'
   | 'Mutation Site'
+export type OccupationStyle = 'settlement' | 'raid' | 'siege' | 'treaty' | 'incursion' | 'assimilation'
 export type SystemLoad = 'Low' | 'Medium' | 'High' | 'Overload'
 export type SimulationMode = 'dashboard' | 'mini'
 export type EventType =
@@ -27,6 +28,7 @@ export type EventType =
   | 'great-famine'
   | 'resource-convergence'
   | 'territory-war'
+  | 'defection-wave'
   | 'cluster-deprecation'
   | 'dominant-cluster'
   | 'recovery-window'
@@ -73,6 +75,7 @@ export type SimulationNode = {
   variantProfile?: MutationProfile
   leadership: number
   influenceRadius: number
+  lastSpawnTick: number
   lastEventAt?: number
 }
 
@@ -189,6 +192,9 @@ export type Territory = {
   defense: number
   contestedBy: string[]
   structures: TerritoryStructure[]
+  claimPressure: Record<string, number>
+  occupationStyle: OccupationStyle
+  lastShiftTick?: number
 }
 
 export type InteractionOutcome = {
@@ -258,6 +264,7 @@ export type EcologyState = {
   resourceConcentrationSectorId?: string
   concentrationUntilTick: number
   lastCollapseTick?: number
+  lastDefectionTick?: number
 }
 
 export type WorldState = {
