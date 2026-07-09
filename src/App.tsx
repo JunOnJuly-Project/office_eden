@@ -3,6 +3,7 @@ import { ControlBar } from './components/ControlBar'
 import { MetricsPanel } from './components/MetricsPanel'
 import { MiniWidget } from './components/MiniWidget'
 import { PixelField } from './components/PixelField'
+import { WorldChronicle } from './components/WorldChronicle'
 import { useSimulationLoop } from './hooks/useSimulationLoop'
 import { useSimulationStore } from './store/simulationStore'
 
@@ -30,6 +31,7 @@ export function App() {
         <MetricsPanel />
       </section>
 
+      <WorldChronicle />
       <ActivityLog />
     </main>
   )

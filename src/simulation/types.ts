@@ -22,6 +22,9 @@ export type TerritoryStructure =
 export type OccupationStyle = 'settlement' | 'raid' | 'siege' | 'treaty' | 'incursion' | 'assimilation'
 export type SystemLoad = 'Low' | 'Medium' | 'High' | 'Overload'
 export type SimulationMode = 'dashboard' | 'mini'
+export type SeasonId = 'bloom' | 'dry' | 'storm' | 'cold'
+export type WorldMood = 'settled' | 'hungry' | 'warring' | 'volatile' | 'scarred'
+export type ChronicleTone = 'quiet' | 'growth' | 'crisis' | 'conflict' | 'mutation'
 export type EventType =
   | 'resource-surge'
   | 'resource-drought'
@@ -42,6 +45,56 @@ export type EventType =
   | 'alliance-formed'
   | 'raid-detected'
   | 'absorption-detected'
+
+export type ClimateState = {
+  season: SeasonId
+  label: string
+  phase: number
+  startedAtTick: number
+  resourceMultiplier: number
+  drainMultiplier: number
+  mutationPressure: number
+}
+
+export type ChronicleEntry = {
+  id: string
+  at: number
+  tick: number
+  tone: ChronicleTone
+  title: string
+  detail: string
+  clusterId?: string
+  sectorId?: string
+}
+
+export type SpeciesMemory = {
+  clusterId: string
+  code: string
+  title: string
+  pressure: number
+  allegiance: number
+  scars: number
+  motif: string
+  lastUpdatedTick: number
+}
+
+export type LeaderSpotlight = {
+  clusterId: string
+  nodeId: string
+  title: string
+  score: number
+  reason: string
+}
+
+export type ChronicleState = {
+  climate: ClimateState
+  mood: WorldMood
+  entries: ChronicleEntry[]
+  speciesMemories: SpeciesMemory[]
+  leaderSpotlights: LeaderSpotlight[]
+  lastSeason: SeasonId
+  lastUpdatedTick: number
+}
 
 export type NodeGene = {
   speed: number
@@ -277,6 +330,7 @@ export type WorldState = {
   sectors: Sector[]
   territories: Territory[]
   ecology: EcologyState
+  chronicle: ChronicleState
   logs: ActivityLogEntry[]
   metrics: Metrics
   records: Records

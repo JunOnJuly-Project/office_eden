@@ -9,6 +9,7 @@ describe('App', () => {
     expect(screen.getByRole('main', { name: /Office Eden dashboard/i })).toBeInTheDocument()
     expect(screen.getByRole('heading', { name: 'Office Eden' })).toBeInTheDocument()
     expect(screen.getByLabelText('Pixel Field')).toBeInTheDocument()
+    expect(screen.getByText('World Chronicle')).toBeInTheDocument()
     expect(screen.getByText('Activity Log')).toBeInTheDocument()
   })
 })

@@ -1,0 +1,139 @@
+import { CHRONICLE_LIMIT } from './constants'
+import { climateStateForTick, climateStateForWorld } from './climate'
+import { dominantTraits } from './traits'
+import type { ChronicleEntry, ChronicleState, Cluster, LeaderSpotlight, SpeciesMemory, WorldMood, WorldState } from './types'
+
+const CHRONICLE_INTERVAL_TICKS = 120
+
+export function createInitialChronicle(): ChronicleState {
+  const climate = climateStateForTick(0)
+  return {
+    climate,
+    mood: 'settled',
+    entries: [entry(0, 'quiet', 'Boot Chronicle', 'The first signals settled into the field.')],
+    speciesMemories: [],
+    leaderSpotlights: [],
+    lastSeason: climate.season,
+    lastUpdatedTick: 0,
+  }
+}
+
+export function updateChronicle(world: WorldState): WorldState {
+  const climate = climateStateForWorld(world)
+  const mood = moodFor(world)
+  const memories = world.clusters.map((cluster) => memoryFor(cluster, world))
+  const spotlights = leaderSpotlightsFor(world)
+  const entries = nextEntries(world, climate.season !== world.chronicle.lastSeason)
+  return {
+    ...world,
+    chronicle: {
+      climate,
+      mood,
+      entries,
+      speciesMemories: memories,
+      leaderSpotlights: spotlights,
+      lastSeason: climate.season,
+      lastUpdatedTick: world.tickCount,
+    },
+  }
+}
+
+function nextEntries(world: WorldState, didSeasonChange: boolean) {
+  const shouldWrite = didSeasonChange || world.tickCount - world.chronicle.lastUpdatedTick >= CHRONICLE_INTERVAL_TICKS
+  if (!shouldWrite) return world.chronicle.entries
+  return [chronicleEntry(world, didSeasonChange), ...world.chronicle.entries].slice(0, CHRONICLE_LIMIT)
+}
+
+function chronicleEntry(world: WorldState, didSeasonChange: boolean): ChronicleEntry {
+  if (didSeasonChange) return seasonEntry(world)
+  const leader = leaderSpotlightsFor(world)[0]
+  if (leader) return entry(world.tickCount, 'growth', leader.title, `${clusterCode(world, leader.clusterId)} follows ${leader.nodeId}: ${leader.reason}.`, leader.clusterId)
+  return entry(world.tickCount, 'quiet', 'Low Signal', 'The field held its shape without a major rupture.')
+}
+
+function seasonEntry(world: WorldState): ChronicleEntry {
+  const climate = climateStateForWorld(world)
+  const detail = `${climate.label} changed resource rhythm to ${Math.round(climate.resourceMultiplier * 100)}%.`
+  const tone = climate.resourceMultiplier < 0.8 ? 'crisis' : climate.mutationPressure > 0.001 ? 'mutation' : 'growth'
+  return entry(world.tickCount, tone, `${climate.label} Arrives`, detail)
+}
+
+function memoryFor(cluster: Cluster, world: WorldState): SpeciesMemory {
+  const traits = dominantTraits(cluster, 1)
+  return {
+    clusterId: cluster.id,
+    code: cluster.code,
+    title: memoryTitle(cluster, world),
+    pressure: pressureFor(cluster, world),
+    allegiance: allegianceFor(cluster),
+    scars: scarCount(cluster, world),
+    motif: traits[0]?.label ?? cluster.behaviorTags[0] ?? 'Open Pattern',
+    lastUpdatedTick: world.tickCount,
+  }
+}
+
+function memoryTitle(cluster: Cluster, world: WorldState) {
+  if (cluster.population <= 0) return 'Vanished Lineage'
+  if (cluster.variantLineages.length > 0) return 'Variant House'
+  if (cluster.territoryIds.length >= 3) return 'Border Keepers'
+  if (pressureFor(cluster, world) > 70) return 'Hungry Remnant'
+  if (cluster.relations.some((relation) => relation.trust > 40)) return 'Pact Bearers'
+  return 'Root Lineage'
+}
+
+function leaderSpotlightsFor(world: WorldState): LeaderSpotlight[] {
+  return world.clusters
+    .flatMap((cluster) => spotlightFor(cluster, world))
+    .sort((a, b) => b.score - a.score)
+    .slice(0, 3)
+}
+
+function spotlightFor(cluster: Cluster, world: WorldState): LeaderSpotlight[] {
+  const lead = world.nodes.find((node) => node.id === cluster.leadNodeId)
+  if (!lead || !cluster.leadProfile) return []
+  return [{
+    clusterId: cluster.id,
+    nodeId: lead.id,
+    title: leaderTitle(lead.energy, lead.generation, cluster.variantLineages.length),
+    score: Math.round(cluster.leadProfile.score),
+    reason: `age ${Math.round(lead.age / 1000)}k, energy ${Math.round(lead.energy)}`,
+  }]
+}
+
+function leaderTitle(energy: number, generation: number, variants: number) {
+  if (variants > 0) return 'Variant Crown'
+  if (energy > 120) return 'Bright Founder'
+  if (generation > 4) return 'Late Heir'
+  return 'Quiet Anchor'
+}
+
+function moodFor(world: WorldState): WorldMood {
+  if (world.ecology.warUntilTick > world.tickCount) return 'warring'
+  if (world.ecology.famineUntilTick > world.tickCount || world.metrics.resourcePressure > 62) return 'hungry'
+  if (world.logs.some((log) => log.type === 'variant-detected' || log.type === 'assimilation-wave')) return 'volatile'
+  if (world.metrics.stability < 56) return 'scarred'
+  return 'settled'
+}
+
+function pressureFor(cluster: Cluster, world: WorldState) {
+  const share = cluster.population / Math.max(1, world.metrics.nodeCount)
+  return Math.round(Math.min(100, world.metrics.resourcePressure + Math.max(0, 0.18 - share) * 120))
+}
+
+function allegianceFor(cluster: Cluster) {
+  const trust = cluster.relations.reduce((sum, relation) => sum + Math.max(0, relation.trust), 0)
+  return Math.round(Math.min(100, trust + cluster.territoryIds.length * 8))
+}
+
+function scarCount(cluster: Cluster, world: WorldState) {
+  const crisisLogs = world.logs.filter((log) => log.message.includes(cluster.code) && log.type !== 'system').length
+  return crisisLogs + cluster.traitStates.filter((trait) => trait.contamination > 0.2).length
+}
+
+function clusterCode(world: WorldState, clusterId: string) {
+  return world.clusters.find((cluster) => cluster.id === clusterId)?.code ?? clusterId
+}
+
+function entry(tick: number, tone: ChronicleEntry['tone'], title: string, detail: string, clusterId?: string): ChronicleEntry {
+  return { id: `CH-${tick}-${title}`, at: Date.now(), tick, tone, title, detail, clusterId }
+}

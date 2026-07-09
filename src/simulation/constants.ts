@@ -28,7 +28,9 @@ export const BASE_ENERGY_DRAIN = 0.06
 export const RESOURCE_BATCH_SIZE = 10
 export const DEFECTION_COOLDOWN_TICKS = 520
 export const SNAPSHOT_SAVE_INTERVAL_TICKS = 120
-export const STORAGE_SCHEMA_VERSION = 5
+export const CHRONICLE_LIMIT = 24
+export const SEASON_DURATION_TICKS = 900
+export const STORAGE_SCHEMA_VERSION = 6
 
 export const CLUSTER_COLORS = [
   '#5b7f95',

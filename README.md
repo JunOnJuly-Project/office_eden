@@ -2,7 +2,7 @@
 
 Office Eden은 업무 화면 한쪽에 켜두는 미니멀 자율 생태계 시뮬레이션입니다. 작은 Node들이 Resource를 찾고, 번식하고, 약탈하거나 동맹을 맺고, 영토를 차지하면서 Cluster 단위의 성격과 역사를 만들어 갑니다.
 
-현재 버전은 Deep Ecology, Ecology Pressure, Ecology Dynamics, Performance Guardians, Resource Budget, Wall Avoidance 단계가 적용되어 있습니다. 8개 종족은 서로 다른 먹이 선호, 이동 성향, 사회성, 충돌 성향, 돌연변이 성향을 가지며 Lead Node, 돌연변이, trait 융화/오염, 영토 claim/contest, 대기근, 전쟁, resource pocket, 변절 wave가 시뮬레이션에 반영됩니다.
+현재 버전은 Deep Ecology, Ecology Pressure, Ecology Dynamics, Performance Guardians, Resource Budget, Wall Avoidance, Autonomous Chronicle 단계가 적용되어 있습니다. 8개 종족은 서로 다른 먹이 선호, 이동 성향, 사회성, 충돌 성향, 돌연변이 성향을 가지며 Lead Node, 돌연변이, trait 융화/오염, 영토 claim/contest, 대기근, 전쟁, resource pocket, 변절 wave, 기후 변화, 종족 기억이 시뮬레이션에 반영됩니다.
 
 ## 실행
 
@@ -38,7 +38,7 @@ npm run lint
 - Dashboard Mode와 Mini Widget Mode
 - 8개 `SpeciesProfile`: Blue, Olive, Amber, Violet, Rose, Teal, Slate, Khaki
 - 32x20 micro sector grid와 spatial index 기반 sector/resource/node 집계
-- resource budget cap 180개와 schema version 5 기반 과잉 snapshot 리셋
+- resource budget cap 180개와 schema version 6 기반 chronicle snapshot 리셋
 - Resource Garden, surge, convergence, allocate resource가 모두 공통 resource budget을 통과
 - 낮아진 resource target과 batch size로 canvas/resource scan 부담 완화
 - movement, resource consume, pair spawn, interaction의 주변 sector 후보 기반 최적화
@@ -46,6 +46,8 @@ npm run lint
 - LocalStorage snapshot 저장 간격 완화로 짧은 frame hitch 감소
 - 가장자리 wall avoidance와 bounce 보정으로 node가 화면 경계에 붙어 멈추는 현상 완화
 - 먹이 목표가 없을 때도 guard post, Lead influence, wall avoidance가 이동 벡터에 반영
+- 자동 계절/기후가 resource target, energy drain, mutation pressure에 반영
+- World Chronicle UI가 Climate, Leader Spotlight, Species Memory, Chronicle Timeline을 자동 표시
 - Cluster별 Lead Node 유지, 승계 기록, variant Lead 동화 파동
 - Lead Node 자연사 제거와 생존 보정
 - 인접한 같은 Cluster 두 Node 사이의 쿨타임 기반 pair spawn
@@ -54,7 +56,7 @@ npm run lint
 - 선호 먹이, signal radius, 영토 소유권, Lead influence, home territory를 반영한 movement scoring
 - Raid, alliance, absorption이 trait, relation, node energy, 일부 node 흡수에 반영
 - Recovery Buffer, Nursery Field, Watchline, Archive Cache, Mutation Site 등 영토 구조물 효과
-- LocalStorage snapshot/archive, schema version 5
+- LocalStorage snapshot/archive, schema version 6
 
 ## 문서
 
@@ -66,3 +68,4 @@ npm run lint
 - Performance Guardians 계획: [docs/plans/office-eden-performance-guardians-plan.md](./docs/plans/office-eden-performance-guardians-plan.md)
 - Resource Budget 계획: [docs/plans/office-eden-resource-budget-plan.md](./docs/plans/office-eden-resource-budget-plan.md)
 - Wall Avoidance 계획: [docs/plans/office-eden-wall-avoidance-plan.md](./docs/plans/office-eden-wall-avoidance-plan.md)
+- Autonomous Chronicle 계획: [docs/plans/office-eden-autonomous-chronicle-plan.md](./docs/plans/office-eden-autonomous-chronicle-plan.md)

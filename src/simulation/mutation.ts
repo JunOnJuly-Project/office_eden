@@ -1,3 +1,4 @@
+import { climateStateForWorld } from './climate'
 import { chance, pick, type Rng } from './rng'
 import { getSpeciesProfile } from './species'
 import { awardTraitXp } from './traits'
@@ -51,7 +52,8 @@ function shouldMutate(node: SimulationNode, world: WorldState, rng: Rng) {
   const profile = getSpeciesProfile(world.clusters.find((cluster) => cluster.id === node.clusterId)?.speciesId ?? '')
   const energyPressure = node.energy > 118 ? 0.005 : 0
   const crisis = world.metrics.stability < 55 ? 0.004 : 0
-  return chance(rng, 0.0002 + profile.mutationBias * 0.0008 + node.gene.volatility * 0.0008 + energyPressure + crisis)
+  const climate = climateStateForWorld(world).mutationPressure
+  return chance(rng, 0.0002 + profile.mutationBias * 0.0008 + node.gene.volatility * 0.0008 + energyPressure + crisis + climate)
 }
 
 function createMutation(node: SimulationNode, world: WorldState, rng: Rng): MutationProfile {

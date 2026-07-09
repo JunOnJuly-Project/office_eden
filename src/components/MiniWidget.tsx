@@ -5,6 +5,7 @@ import { useSimulationStore } from '../store/simulationStore'
 export function MiniWidget() {
   const isRunning = useSimulationStore((state) => state.isRunning)
   const metrics = useSimulationStore((state) => state.world.metrics)
+  const climate = useSimulationStore((state) => state.world.chronicle.climate)
   const setMode = useSimulationStore((state) => state.setMode)
   const start = useSimulationStore((state) => state.start)
   const pause = useSimulationStore((state) => state.pause)
@@ -37,7 +38,7 @@ export function MiniWidget() {
         </div>
       </dl>
       <PixelField variant="mini" />
-      <p className="operation-line">{metrics.load} Operation</p>
+      <p className="operation-line">{metrics.load} Operation / {climate.label}</p>
     </main>
   )
 }

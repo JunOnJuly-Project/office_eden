@@ -38,6 +38,7 @@ function canUseStorage() {
 function isDeepEcologySnapshot(snapshot: WorldState) {
   return Array.isArray(snapshot.territories)
     && typeof snapshot.ecology?.famineUntilTick === 'number'
+    && typeof snapshot.chronicle?.climate?.season === 'string'
     && snapshot.sectors.length === SECTOR_COLUMNS * SECTOR_ROWS
     && snapshot.clusters.every((cluster) => Array.isArray(cluster.traitStates) && typeof cluster.speciesId === 'string')
     && snapshot.nodes.every((node) => typeof node.isVariant === 'boolean' && typeof node.lastSpawnTick === 'number')

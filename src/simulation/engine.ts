@@ -12,6 +12,7 @@ import {
   WORLD_HEIGHT,
   WORLD_WIDTH,
 } from './constants'
+import { updateChronicle } from './chronicle'
 import { applyDirectorEvent, evaluateDirector } from './director'
 import { energyDrainMultiplier, replicationPressureFactor, resourceBatchSizeFor, resourceTargetFor, spawnSectorFor } from './ecology'
 import { buildInitialWorld, buildResources, createChild } from './factories'
@@ -55,7 +56,8 @@ export function tickWorld(world: WorldState, deltaMs: number): WorldState {
   const withInteractions = resolveInteractions(withTerritories, rng)
   const withDirector = runDirector(withInteractions, rng)
   const withBudget = enforceResourceBudget(withDirector)
-  return trimLogs({ ...withBudget, records: updateRecords(withBudget) })
+  const withRecords = { ...withBudget, records: updateRecords(withBudget) }
+  return trimLogs(updateChronicle(withRecords))
 }
 
 export function applySimulationAction(world: WorldState, action: SimulationAction): WorldState {

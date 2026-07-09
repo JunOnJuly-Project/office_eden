@@ -1,5 +1,13 @@
 # 변경 이력
 
+## 0.8.0 - 2026-07-09
+
+- 사용자 조작 없이 세계 상태를 읽을 수 있도록 `World Chronicle` UI를 추가했습니다.
+- `ClimateState`를 추가하고 Bloom, Dry Spell, Static Storm, Long Quiet 계절이 resource target, energy drain, mutation pressure에 영향을 주도록 했습니다.
+- Cluster별 `SpeciesMemory`와 Lead Node 기반 `LeaderSpotlight`를 자동 생성합니다.
+- chronicle snapshot을 위해 schema version을 6으로 올렸습니다.
+- autonomous chronicle 회귀 테스트와 대시보드 렌더링 테스트를 추가했습니다.
+
 ## 0.7.0 - 2026-07-09
 
 - node가 화면 가장자리에 붙어 움직이지 않는 현상을 줄이기 위해 wall avoidance vector를 movement scoring에 추가했습니다.

@@ -14,6 +14,7 @@ export function MetricsPanel() {
   const metrics = useSimulationStore((state) => state.world.metrics)
   const records = useSimulationStore((state) => state.world.records)
   const clusters = useSimulationStore((state) => state.world.clusters)
+  const chronicle = useSimulationStore((state) => state.world.chronicle)
 
   return (
     <aside className="metrics-panel" aria-label="System metrics">
@@ -27,6 +28,8 @@ export function MetricsPanel() {
         ))}
       </dl>
       <div className="record-strip">
+        <Record label="Climate" value={chronicle.climate.label} />
+        <Record label="World Mood" value={chronicle.mood} />
         <Record label="Longest Active Node" value={records.longestActiveNode?.nodeId ?? '-'} />
         <Record label="Quiet Champion" value={records.quietChampion?.clusterCode ?? '-'} />
         <Record label="Most Resilient" value={records.mostResilientCluster?.clusterCode ?? '-'} />
