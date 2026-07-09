@@ -1,5 +1,14 @@
 # 변경 이력
 
+## 0.10.0 - 2026-07-10
+
+- 예측 불가능성을 높이기 위해 `Wild Ecology` 돌발 사건 계층을 추가했습니다.
+- `wild-migration`, `schism`, `anomaly-bloom`, `resource-mutation`, `leader-frenzy` Director 이벤트를 추가했습니다.
+- wild event는 node 이동, cluster 분열, resource 변질, variant 생성, Lead Node 광신 강화, 새 trait 흔적을 남깁니다.
+- movement scoring에 wild attraction을 추가해 로그뿐 아니라 점들의 실제 움직임도 흔들리게 했습니다.
+- Chronicle mood에 `wild`를 추가하고 종족 기억에 Nomad Pulse, Splinter House, Anomaly Touched, Resource Heretics, Frenzy Court 상태가 표시되도록 했습니다.
+- ecology wild state를 위해 schema version을 8로 올리고 회귀 테스트를 추가했습니다.
+
 ## 0.9.0 - 2026-07-10
 
 - 특정 종족이 frontier sector로 나아가는 `territory-expansion` Director 이벤트를 추가했습니다.

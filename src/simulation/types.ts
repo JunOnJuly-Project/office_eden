@@ -23,7 +23,8 @@ export type OccupationStyle = 'settlement' | 'raid' | 'siege' | 'treaty' | 'incu
 export type SystemLoad = 'Low' | 'Medium' | 'High' | 'Overload'
 export type SimulationMode = 'dashboard' | 'mini'
 export type SeasonId = 'bloom' | 'dry' | 'storm' | 'cold'
-export type WorldMood = 'settled' | 'hungry' | 'warring' | 'volatile' | 'scarred'
+export type WildEventKind = 'wild-migration' | 'schism' | 'anomaly-bloom' | 'resource-mutation' | 'leader-frenzy'
+export type WorldMood = 'settled' | 'hungry' | 'warring' | 'volatile' | 'scarred' | 'wild'
 export type ChronicleTone = 'quiet' | 'growth' | 'crisis' | 'conflict' | 'mutation'
 export type EventType =
   | 'resource-surge'
@@ -32,6 +33,11 @@ export type EventType =
   | 'resource-convergence'
   | 'territory-war'
   | 'territory-expansion'
+  | 'wild-migration'
+  | 'schism'
+  | 'anomaly-bloom'
+  | 'resource-mutation'
+  | 'leader-frenzy'
   | 'defection-wave'
   | 'cluster-deprecation'
   | 'dominant-cluster'
@@ -318,11 +324,17 @@ export type EcologyState = {
   expansionUntilTick: number
   expansionClusterId?: string
   expansionSectorId?: string
+  wildUntilTick: number
+  wildKind?: WildEventKind
+  wildClusterId?: string
+  wildSectorId?: string
+  wildTargetClusterId?: string
   resourceConcentrationSectorId?: string
   concentrationUntilTick: number
   lastCollapseTick?: number
   lastDefectionTick?: number
   lastExpansionTick?: number
+  lastWildTick?: number
 }
 
 export type WorldState = {

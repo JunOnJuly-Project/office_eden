@@ -32,6 +32,11 @@ export const TRAIT_CATALOG = [
   'Signal Noise',
   'Fractured Lineage',
   'Unstable Hunger',
+  'Nomad Memory',
+  'Anomaly Sense',
+  'Frenzy Crown',
+  'Resource Heresy',
+  'Splinter Pact',
 ]
 
 export function awardTraitXp(cluster: Cluster, traitLabel: string, amount: number, source: TraitSource = 'learned'): Cluster {

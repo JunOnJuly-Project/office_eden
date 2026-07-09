@@ -46,6 +46,7 @@ function nextEntries(world: WorldState, didSeasonChange: boolean) {
 
 function chronicleEntry(world: WorldState, didSeasonChange: boolean): ChronicleEntry {
   if (didSeasonChange) return seasonEntry(world)
+  if (world.ecology.wildUntilTick > world.tickCount && world.ecology.wildKind) return wildEntry(world)
   const leader = leaderSpotlightsFor(world)[0]
   if (leader) return entry(world.tickCount, 'growth', leader.title, `${clusterCode(world, leader.clusterId)} follows ${leader.nodeId}: ${leader.reason}.`, leader.clusterId)
   return entry(world.tickCount, 'quiet', 'Low Signal', 'The field held its shape without a major rupture.')
@@ -74,6 +75,7 @@ function memoryFor(cluster: Cluster, world: WorldState): SpeciesMemory {
 
 function memoryTitle(cluster: Cluster, world: WorldState) {
   if (cluster.population <= 0) return 'Vanished Lineage'
+  if (world.ecology.wildClusterId === cluster.id && world.ecology.wildUntilTick > world.tickCount) return wildMemoryTitle(world.ecology.wildKind)
   if (world.ecology.expansionClusterId === cluster.id && world.ecology.expansionUntilTick > world.tickCount) return 'Expansion Vanguard'
   if (cluster.variantLineages.length > 0) return 'Variant House'
   if (cluster.territoryIds.length >= 3) return 'Border Keepers'
@@ -111,10 +113,45 @@ function leaderTitle(energy: number, generation: number, variants: number) {
 function moodFor(world: WorldState): WorldMood {
   if (world.ecology.warUntilTick > world.tickCount) return 'warring'
   if (world.ecology.expansionUntilTick > world.tickCount) return 'warring'
+  if (world.ecology.wildUntilTick > world.tickCount) return 'wild'
   if (world.ecology.famineUntilTick > world.tickCount || world.metrics.resourcePressure > 62) return 'hungry'
   if (world.logs.some((log) => log.type === 'variant-detected' || log.type === 'assimilation-wave')) return 'volatile'
   if (world.metrics.stability < 56) return 'scarred'
   return 'settled'
+}
+
+function wildEntry(world: WorldState): ChronicleEntry {
+  const cluster = world.clusters.find((item) => item.id === world.ecology.wildClusterId)
+  const sector = world.sectors.find((item) => item.id === world.ecology.wildSectorId)
+  return entry(world.tickCount, wildTone(world.ecology.wildKind), wildTitle(world.ecology.wildKind), `${cluster?.code ?? '-'} / ${sector?.name ?? 'open field'}: ${wildDetail(world.ecology.wildKind)}`, cluster?.id, sector?.id)
+}
+
+function wildTitle(kind: string | undefined) {
+  if (kind === 'schism') return 'Schism Weather'
+  if (kind === 'wild-migration') return 'Nomad Pull'
+  if (kind === 'anomaly-bloom') return 'Anomaly Bloom'
+  if (kind === 'resource-mutation') return 'Food Pattern Break'
+  return 'Leader Frenzy'
+}
+
+function wildDetail(kind: string | undefined) {
+  if (kind === 'schism') return 'a lineage split before pressure could settle'
+  if (kind === 'wild-migration') return 'a sudden path opened away from home territory'
+  if (kind === 'anomaly-bloom') return 'signals mutated around a local resource bloom'
+  if (kind === 'resource-mutation') return 'nearby food changed its affinity pattern'
+  return 'the Lead Node pulled followers into a volatile rally'
+}
+
+function wildMemoryTitle(kind: string | undefined) {
+  if (kind === 'schism') return 'Splinter House'
+  if (kind === 'wild-migration') return 'Nomad Pulse'
+  if (kind === 'anomaly-bloom') return 'Anomaly Touched'
+  if (kind === 'resource-mutation') return 'Resource Heretics'
+  return 'Frenzy Court'
+}
+
+function wildTone(kind: string | undefined): ChronicleEntry['tone'] {
+  return kind === 'schism' ? 'conflict' : kind === 'anomaly-bloom' || kind === 'resource-mutation' ? 'mutation' : 'crisis'
 }
 
 function pressureFor(cluster: Cluster, world: WorldState) {
@@ -136,6 +173,6 @@ function clusterCode(world: WorldState, clusterId: string) {
   return world.clusters.find((cluster) => cluster.id === clusterId)?.code ?? clusterId
 }
 
-function entry(tick: number, tone: ChronicleEntry['tone'], title: string, detail: string, clusterId?: string): ChronicleEntry {
-  return { id: `CH-${tick}-${title}`, at: Date.now(), tick, tone, title, detail, clusterId }
+function entry(tick: number, tone: ChronicleEntry['tone'], title: string, detail: string, clusterId?: string, sectorId?: string): ChronicleEntry {
+  return { id: `CH-${tick}-${title}`, at: Date.now(), tick, tone, title, detail, clusterId, sectorId }
 }

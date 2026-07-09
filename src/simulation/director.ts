@@ -5,13 +5,15 @@ import {
   RESOURCE_BATCH_SIZE,
   RESOURCE_CONVERGENCE_DURATION_TICKS,
   WAR_DURATION_TICKS,
+  WILD_EVENT_COOLDOWN_TICKS,
 } from './constants'
 import { isFamineActive, isResourceConcentrated, isWarActive } from './ecology'
 import { buildResources } from './factories'
 import { appendBudgetedResources, resourceLimitFor } from './resourceBudget'
 import { chance, pick, type Rng } from './rng'
 import { applyExpansionCampaign, findExpansionCandidate, isExpansionActive } from './territoryExpansion'
-import type { ActivityLogEntry, EventType, Resource, Sector, SimulationNode, WorldState } from './types'
+import { applyWildEvent, chooseWildEvent, isWildActive } from './wildEcology'
+import type { ActivityLogEntry, EventType, Resource, Sector, SimulationNode, WildEventKind, WorldState } from './types'
 
 type DirectorEvent = {
   type: EventType
@@ -28,6 +30,7 @@ export function evaluateDirector(world: WorldState, rng: Rng): DirectorEvent | u
   if (shouldTerritoryWar(world, rng)) return territoryWarEvent(world)
   if (shouldDefectionWave(world, rng)) return defectionEvent(world)
   if (shouldTerritoryExpansion(world, rng)) return expansionEvent(world, rng)
+  if (shouldWildEvent(world, rng)) return wildEvent(world, rng)
   if (world.metrics.dominance >= 45) return dominantEvent(world)
   if (world.metrics.stability < 46 && world.metrics.nodeCount < 90) return recoveryEvent()
   if (world.metrics.resourcePressure > 58) return droughtEvent(world)
@@ -43,6 +46,9 @@ export function applyDirectorEvent(world: WorldState, event: DirectorEvent, rng:
   if (event.type === 'territory-war') return applyTerritoryWar(prepared, event, rng)
   if (event.type === 'defection-wave') return applyDefectionWave(prepared, event, rng)
   if (event.type === 'territory-expansion') return applyExpansionCampaign(prepared, event.clusterId, event.sector?.id)
+  if (isWildEventType(event.type)) {
+    return applyWildEvent(prepared, { type: event.type, message: event.message, sector: event.sector, clusterId: event.clusterId, targetClusterId: event.targetClusterId }, rng)
+  }
   if (event.type === 'resource-convergence') return applyResourceConvergence(prepared, event, rng)
   if (event.type === 'resource-drought') return applyResourceDrought(prepared, event, rng)
   if (event.type === 'resource-surge' && event.sector) {
@@ -102,6 +108,10 @@ function expansionEvent(world: WorldState, rng: Rng): DirectorEvent {
   }
 }
 
+function wildEvent(world: WorldState, rng: Rng): DirectorEvent {
+  return chooseWildEvent(world, rng) ?? recoveryEvent()
+}
+
 function convergenceEvent(world: WorldState, rng: Rng): DirectorEvent {
   const sector = pick(world.sectors, rng)
   return { type: 'resource-convergence', sector, message: `Resource pocket condensed in ${sector.name}.` }
@@ -153,6 +163,16 @@ function shouldTerritoryExpansion(world: WorldState, rng: Rng) {
   const hungryFront = world.metrics.resourcePressure > 45 && chance(rng, 0.28)
   const crowdedFront = candidate.cluster.population > 28 && chance(rng, 0.22)
   return stableFront || hungryFront || crowdedFront
+}
+
+function shouldWildEvent(world: WorldState, rng: Rng) {
+  if (isWildActive(world) || world.tickCount - (world.ecology.lastWildTick ?? 0) < WILD_EVENT_COOLDOWN_TICKS) return false
+  if (world.metrics.nodeCount < 80 || world.clusters.filter((cluster) => cluster.population > 0).length < 3) return false
+  const unstableWorld = world.metrics.stability < 72 && chance(rng, 0.34)
+  const crowdedWorld = world.metrics.nodeCount > 150 && chance(rng, 0.28)
+  const quietWorld = world.logs.filter((log) => log.type !== 'system').length < 4 && chance(rng, 0.24)
+  const candidate = chooseWildEvent(world, rng)
+  return Boolean(candidate) && (unstableWorld || crowdedWorld || quietWorld || chance(rng, 0.12))
 }
 
 function shouldResourceConvergence(world: WorldState, rng: Rng) {
@@ -294,4 +314,8 @@ function deprecateCluster(world: WorldState, clusterId: string | undefined, now:
     if (cluster.id !== clusterId) return cluster
     return { ...cluster, deprecatedAt: now, history: [...cluster.history, 'Deprecated due to low activity.'] }
   })
+}
+
+function isWildEventType(type: EventType): type is WildEventKind {
+  return type === 'wild-migration' || type === 'schism' || type === 'anomaly-bloom' || type === 'resource-mutation' || type === 'leader-frenzy'
 }

@@ -8,7 +8,7 @@ describe('Autonomous chronicle', () => {
   it('초기 world는 climate와 boot chronicle을 가진다', () => {
     const world = createInitialWorld('chronicle-boot')
 
-    expect(world.schemaVersion).toBe(7)
+    expect(world.schemaVersion).toBe(8)
     expect(world.chronicle.climate.label).toBe('Bloom')
     expect(world.chronicle.entries[0].title).toBe('Boot Chronicle')
   })

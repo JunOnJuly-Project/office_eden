@@ -1,7 +1,7 @@
 # Office Eden HANDOFF
 
 스키마: v2
-현재 브랜치: `feature/simulation/territory-expansion`
+현재 브랜치: `feature/simulation/wild-ecology`
 최근 확인일: 2026-07-10
 
 ## 1. 프로젝트 개요
@@ -14,7 +14,9 @@ Wall Avoidance 단계에서는 일부 node가 화면 가장자리에 붙어 움�
 
 Autonomous Chronicle 단계에서는 사용자 조작 없이 세계사가 읽히도록 `World Chronicle`을 추가했습니다. Bloom, Dry Spell, Static Storm, Long Quiet 계절이 resource target, energy drain, mutation pressure를 흔들고, 각 Cluster는 `SpeciesMemory`와 Lead Node 기반 `LeaderSpotlight`를 자동으로 생성합니다. schema version은 6으로 올라갔고, 기존 schema 5 snapshot은 새 월드로 교체됩니다.
 
-현재 Territory Expansion 단계에서는 node들이 자기 영토 방어에만 머무르지 않도록 특정 종족이 frontier sector로 나아가는 `territory-expansion` Director 이벤트를 추가했습니다. 확장 캠페인 중인 종족의 일부 node와 Lead Node는 대상 sector를 향해 이동하고, 대상 영토에는 지속적인 claim pressure가 쌓입니다. Chronicle에는 해당 종족이 `Expansion Vanguard`로 표시됩니다. schema version은 7로 올라갔고, 기존 schema 6 snapshot은 새 월드로 교체됩니다.
+Territory Expansion 단계에서는 node들이 자기 영토 방어에만 머무르지 않도록 특정 종족이 frontier sector로 나아가는 `territory-expansion` Director 이벤트를 추가했습니다. 확장 캠페인 중인 종족의 일부 node와 Lead Node는 대상 sector를 향해 이동하고, 대상 영토에는 지속적인 claim pressure가 쌓입니다. Chronicle에는 해당 종족이 `Expansion Vanguard`로 표시됩니다. schema version은 7로 올라갔고, 기존 schema 6 snapshot은 새 월드로 교체됩니다.
+
+현재 Wild Ecology 단계에서는 세계가 더 자유롭고 돌발적으로 흔들리도록 5종 wild event를 추가했습니다. `wild-migration`은 종족 일부를 낯선 sector로 이동시키고, `schism`은 종족 내부를 갈라 다른 cluster로 흘려보냅니다. `anomaly-bloom`은 local variant와 이상 resource를 만들고, `resource-mutation`은 먹이 성질을 바꾸며, `leader-frenzy`는 Lead Node와 추종 node를 과격하게 흔듭니다. Chronicle mood에는 `wild`가 추가되었고 schema version은 8로 올라갔습니다.
 
 ## 2. 다른 PC에서 이어받기
 
@@ -46,7 +48,7 @@ npm run tauri:build
 주의:
 - 현재 검증 환경에서는 `cargo`가 없어 `npm run tauri:dev`가 `program not found`로 실패했습니다.
 - 브라우저 검증은 `http://127.0.0.1:5173/`에서 완료했습니다.
-- LocalStorage snapshot은 `schemaVersion: 7`, Deep Ecology 필드, 32x20 sector, `chronicle.climate`, `ecology.expansionUntilTick`, `ecology.lastDefectionTick`, node `lastSpawnTick`, territory `claimPressure`와 `occupationStyle`을 만족하지 않으면 무시하고 새 월드를 생성합니다.
+- LocalStorage snapshot은 `schemaVersion: 8`, Deep Ecology 필드, 32x20 sector, `chronicle.climate`, `ecology.expansionUntilTick`, `ecology.wildUntilTick`, `ecology.lastDefectionTick`, node `lastSpawnTick`, territory `claimPressure`와 `occupationStyle`을 만족하지 않으면 무시하고 새 월드를 생성합니다.
 - 세션 시작 규칙의 `git -C ~/.Codex pull --ff-only`는 `~/.Codex`가 git 저장소가 아니라 실패했습니다.
 
 ## 3. 현재 진행 상태
@@ -55,10 +57,10 @@ npm run tauri:build
 - Vite + React + TypeScript 기반 Office Eden MVP
 - Canvas Pixel Field, Dashboard Mode, Mini Widget Mode
 - `SpeciesProfile` 8종: Blue, Olive, Amber, Violet, Rose, Teal, Slate, Khaki
-- 32x20 sector grid, node/resource spatial index, schema version 7
+- 32x20 sector grid, node/resource spatial index, schema version 8
 - resource cap 180, initial resource 120, batch size 10
 - engine/director/territory/allocate resource 공통 resource budget 적용
-- 오래된 과잉 resource snapshot 첫 tick 정리와 schema 7 리셋
+- 오래된 과잉 resource snapshot 첫 tick 정리와 schema 8 리셋
 - Resource Garden 생산량 제한과 cap 강제
 - 가장자리 wall avoidance vector와 clamp bounce 보정
 - 먹이 target이 없는 node도 guard post와 wall avoidance를 포함한 movement decision 유지
@@ -66,6 +68,9 @@ npm run tauri:build
 - `World Chronicle`, `SpeciesMemory`, `LeaderSpotlight` 자동 관찰 레이어
 - 특정 종족의 territory expansion campaign 이벤트와 frontier movement
 - expansion front 기반 대상 영토 claim pressure 누적
+- Wild Ecology 5종 이벤트: wild migration, schism, anomaly bloom, resource mutation, leader frenzy
+- wild event 기반 node 이동, cluster 분열, resource 변질, variant 생성, Lead Node 광신 강화
+- Chronicle `wild` mood와 wild 종족 기억 상태
 - movement, resource consume, pair spawn, interaction의 주변 sector 후보 기반 최적화
 - Canvas grid path 렌더링과 크기 변경 시 해상도 동기화
 - LocalStorage snapshot 저장 간격 완화
@@ -77,10 +82,10 @@ npm run tauri:build
 - Tauri v2 기본 위젯 창 설정
 
 검증 완료:
-- `npm test -- --run`: 12 files, 45 tests passed
+- `npm test -- --run`: 13 files, 50 tests passed
 - `npm run build`: 통과
 - `npm run lint`: 통과
-- 인앱 브라우저: reload 후 canvas 1개, World Chronicle/Species Memory/Chronicle Timeline 렌더링, nodes 161, clusters 8, resource 1392, resource pressure 33%, console error 0개, layout overflow 0개
+- 인앱 브라우저: `http://127.0.0.1:5173/`에서 Canvas 1036x994 렌더링, Dashboard/Cluster Signals/World Chronicle 표시, overflow 0건, console error 0건 확인
 
 블로커:
 - 로컬 환경에 Rust/Cargo가 없어 Tauri 데스크톱 창 실행은 미검증입니다.
@@ -103,7 +108,7 @@ npm run tauri:build
 ## 5. 공개 체크리스트
 
 - [x] `git status --porcelain` 확인
-- [x] 현재 브랜치가 `feature/simulation/territory-expansion`인지 확인
+- [x] 현재 브랜치가 `feature/simulation/wild-ecology`인지 확인
 - [x] `npm test -- --run` 실행
 - [x] `npm run build` 실행
 - [x] `npm run lint` 실행
@@ -122,3 +127,4 @@ npm run tauri:build
 - Wall Avoidance 계획: `docs/plans/office-eden-wall-avoidance-plan.md`
 - Autonomous Chronicle 계획: `docs/plans/office-eden-autonomous-chronicle-plan.md`
 - Territory Expansion 계획: `docs/plans/office-eden-territory-expansion-plan.md`
+- Wild Ecology 계획: `docs/plans/office-eden-wild-ecology-plan.md`
