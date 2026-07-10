@@ -13,6 +13,7 @@ import {
   WORLD_WIDTH,
 } from './constants'
 import { updateChronicle } from './chronicle'
+import { updateCreatureBehavior } from './creatureBehavior'
 import { applyDirectorEvent, evaluateDirector } from './director'
 import { energyDrainMultiplier, replicationPressureFactor, resourceBatchSizeFor, resourceTargetFor, spawnSectorFor } from './ecology'
 import { buildInitialWorld, buildResources, createChild } from './factories'
@@ -46,9 +47,10 @@ export function createInitialWorld(seed: string) {
 export function tickWorld(world: WorldState, deltaMs: number): WorldState {
   const budgeted = enforceResourceBudget(world)
   const rng = createSeededRng(`${budgeted.seed}:${budgeted.tickCount}`)
-  const moved = advanceNodes(budgeted, rng, deltaMs / 16.67)
+  const withBehavior = updateCreatureBehavior(budgeted, rng)
+  const moved = advanceNodes(withBehavior, rng, deltaMs / 16.67)
   const clock = advanceClock(world, deltaMs)
-  const updated = { ...budgeted, ...moved, tickCount: budgeted.tickCount + 1, clock }
+  const updated = { ...withBehavior, ...moved, tickCount: budgeted.tickCount + 1, clock }
   const withMetrics = finalizeWorld(updated, moved.terminated, moved.replicated)
   const withLeadership = updateLeadership(withMetrics, rng)
   const withMutations = applyMutations(withLeadership, rng)

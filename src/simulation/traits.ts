@@ -37,6 +37,12 @@ export const TRAIT_CATALOG = [
   'Frenzy Crown',
   'Resource Heresy',
   'Splinter Pact',
+  'Ritual Memory',
+  'Famine Rite',
+  'Mutation Vigil',
+  'Border Oath',
+  'Mourning Memory',
+  'Faction Scar',
 ]
 
 export function awardTraitXp(cluster: Cluster, traitLabel: string, amount: number, source: TraitSource = 'learned'): Cluster {

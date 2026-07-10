@@ -39,6 +39,7 @@ function isDeepEcologySnapshot(snapshot: WorldState) {
   return Array.isArray(snapshot.territories)
     && typeof snapshot.ecology?.famineUntilTick === 'number'
     && typeof snapshot.chronicle?.climate?.season === 'string'
+    && typeof snapshot.creature?.lastUpdatedTick === 'number'
     && typeof snapshot.ecology?.expansionUntilTick === 'number'
     && typeof snapshot.ecology?.wildUntilTick === 'number'
     && snapshot.sectors.length === SECTOR_COLUMNS * SECTOR_ROWS

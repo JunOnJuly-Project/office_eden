@@ -1,4 +1,5 @@
 import { WORLD_HEIGHT, WORLD_WIDTH } from './constants'
+import { activeCreatureScent, behaviorFor, memoryFor } from './creatureBehavior'
 import { distanceSquared, normalize } from './geometry'
 import { getSpeciesProfile, type SpeciesProfile } from './species'
 import { indexNodesBySector, indexResourcesBySector, nearbySectors, sectorCenter, sectorForPoint } from './spatial'
@@ -11,6 +12,7 @@ const WALL_AVOIDANCE_MARGIN = 34
 const WALL_AVOIDANCE_WEIGHT = 2.15
 const EXPANSION_WEIGHT = 1.24
 const WILD_WEIGHT = 1.32
+const CREATURE_WEIGHT = 1.18
 
 export type MovementDecision = {
   vector: { x: number; y: number }
@@ -64,7 +66,8 @@ export function decideMovement(
   const wall = wallVector(node)
   const expansion = expansionVector(node, context, profile)
   const wild = wildVector(node, context, profile)
-  const vector = composeVector(profile, attraction, social, lead, crowd, guard, wall, expansion, wild)
+  const creature = creatureVector(node, context)
+  const vector = composeVector(profile, attraction, social, lead, crowd, guard, wall, expansion, wild, creature)
   return { vector, target }
 }
 
@@ -85,10 +88,11 @@ export function scoreResourceForNode(
   const territoryBonus = territory?.ownerClusterId === node.clusterId ? 48 : territory ? -18 : 0
   const expansionBonus = expansionResourceBonus(node, sector, context)
   const wildBonus = wildResourceBonus(node, sector, context)
+  const creatureBonus = creatureResourceBonus(node, sector, context)
   const homeBonus = territoryProximityBonus(node, resource, context)
   const riskPenalty = (resource.volatilityRisk || 0) * (1 - profile.riskTolerance) * 30
   const nutrition = resource.nutrition || resource.amount
-  return affinity + sectorBonus + territoryBonus + expansionBonus + wildBonus + homeBonus + nutrition * 0.45 - distance * 0.42 - riskPenalty
+  return affinity + sectorBonus + territoryBonus + expansionBonus + wildBonus + creatureBonus + homeBonus + nutrition * 0.45 - distance * 0.42 - riskPenalty
 }
 
 function composeVector(
@@ -101,12 +105,13 @@ function composeVector(
   wall: { x: number; y: number },
   expansion: { vector: { x: number; y: number }; weight: number },
   wild: { vector: { x: number; y: number }; weight: number },
+  creature: { vector: { x: number; y: number }; weight: number },
 ) {
   const food = guard.weight > 0 ? 1.1 : 1.65
   const separation = 1.05 + (1 - profile.crowdTolerance) * 0.8
   return normalize(
-    attraction.x * food + social.x * profile.socialBias * 0.72 + lead.x * leadWeight(profile.movementStyle) + guard.vector.x * guard.weight + crowd.x * separation + wall.x * WALL_AVOIDANCE_WEIGHT + expansion.vector.x * expansion.weight + wild.vector.x * wild.weight,
-    attraction.y * food + social.y * profile.socialBias * 0.72 + lead.y * leadWeight(profile.movementStyle) + guard.vector.y * guard.weight + crowd.y * separation + wall.y * WALL_AVOIDANCE_WEIGHT + expansion.vector.y * expansion.weight + wild.vector.y * wild.weight,
+    attraction.x * food + social.x * profile.socialBias * 0.72 + lead.x * leadWeight(profile.movementStyle) + guard.vector.x * guard.weight + crowd.x * separation + wall.x * WALL_AVOIDANCE_WEIGHT + expansion.vector.x * expansion.weight + wild.vector.x * wild.weight + creature.vector.x * creature.weight,
+    attraction.y * food + social.y * profile.socialBias * 0.72 + lead.y * leadWeight(profile.movementStyle) + guard.vector.y * guard.weight + crowd.y * separation + wall.y * WALL_AVOIDANCE_WEIGHT + expansion.vector.y * expansion.weight + wild.vector.y * wild.weight + creature.vector.y * creature.weight,
   )
 }
 
@@ -198,6 +203,84 @@ function wildVector(node: SimulationNode, context: MovementContext, profile: Spe
 function wildResourceBonus(node: SimulationNode, sector: Sector | undefined, context: MovementContext) {
   if (!sector || !isWildTargetCluster(context.world, node.clusterId)) return 0
   return context.world.ecology.wildSectorId === sector.id ? 22 : 0
+}
+
+function creatureVector(node: SimulationNode, context: MovementContext) {
+  const behavior = behaviorFor(context.world, node.id)
+  const target = behaviorTarget(node, context)
+  const scent = scentVector(node, context)
+  const bond = bondVector(node, context)
+  if (!behavior) return { vector: normalize(scent.x + bond.x, scent.y + bond.y), weight: 0.16 }
+  const direction = target ? targetVector(node, target, behavior.drive === 'fear') : { x: 0, y: 0 }
+  return { vector: normalize(direction.x + scent.x * 0.72 + bond.x * 0.34, direction.y + scent.y * 0.72 + bond.y * 0.34), weight: CREATURE_WEIGHT * behaviorWeight(behavior.drive, behavior.role, behavior.driveIntensity) }
+}
+
+function creatureResourceBonus(node: SimulationNode, sector: Sector | undefined, context: MovementContext) {
+  if (!sector) return 0
+  const behavior = behaviorFor(context.world, node.id)
+  const memory = memoryFor(context.world, node.clusterId)
+  const food = activeCreatureScent(context.world, 'food', sector.id, node.clusterId) * 0.42
+  const fear = activeCreatureScent(context.world, 'fear', sector.id, node.clusterId) * -0.62
+  const affinity = (memory?.sectorAffinities[sector.id] ?? 0) * 0.24
+  const sanctuary = (memory?.sanctuaries[sector.id] ?? 0) * (behavior?.drive === 'rest' ? 0.42 : 0.12)
+  const hunger = behavior?.drive === 'hunger' || behavior?.role === 'forager' ? 18 : 0
+  return food + fear + affinity + sanctuary + hunger
+}
+
+function behaviorTarget(node: SimulationNode, context: MovementContext) {
+  const behavior = behaviorFor(context.world, node.id)
+  if (!behavior?.targetSectorId) return leadTarget(node, context)
+  const sector = context.world.sectors.find((item) => item.id === behavior.targetSectorId)
+  return sector ? sectorCenter(sector) : leadTarget(node, context)
+}
+
+function leadTarget(node: SimulationNode, context: MovementContext) {
+  const behavior = behaviorFor(context.world, node.id)
+  if (behavior?.drive !== 'belonging') return undefined
+  const lead = context.leadByCluster.get(node.clusterId)
+  return lead ? { x: lead.x, y: lead.y } : undefined
+}
+
+function targetVector(node: SimulationNode, target: { x: number; y: number }, isAvoiding: boolean) {
+  const vector = normalize(target.x - node.x, target.y - node.y)
+  return isAvoiding ? { x: -vector.x, y: -vector.y } : vector
+}
+
+function scentVector(node: SimulationNode, context: MovementContext) {
+  const behavior = behaviorFor(context.world, node.id)
+  const kind = scentKindFor(behavior?.drive)
+  const trail = strongestTrail(context, kind, node.clusterId)
+  if (!trail) return { x: 0, y: 0 }
+  const sector = context.world.sectors.find((item) => item.id === trail.sectorId)
+  if (!sector) return { x: 0, y: 0 }
+  const vector = normalize(sectorCenter(sector).x - node.x, sectorCenter(sector).y - node.y)
+  return kind === 'fear' ? { x: -vector.x, y: -vector.y } : vector
+}
+
+function bondVector(node: SimulationNode, context: MovementContext) {
+  const bondId = behaviorFor(context.world, node.id)?.bondNodeId
+  const bond = bondId ? context.world.nodes.find((item) => item.id === bondId) : undefined
+  return bond ? normalize(bond.x - node.x, bond.y - node.y) : { x: 0, y: 0 }
+}
+
+function scentKindFor(drive: string | undefined) {
+  if (drive === 'fear') return 'fear'
+  if (drive === 'revenge' || drive === 'dominance') return 'war'
+  if (drive === 'rest' || drive === 'belonging') return 'home'
+  return 'food'
+}
+
+function strongestTrail(context: MovementContext, kind: string, clusterId: string) {
+  return context.world.creature.scentTrails
+    .filter((trail) => trail.kind === kind && trail.expiresAtTick > context.world.tickCount)
+    .filter((trail) => !trail.clusterId || trail.clusterId === clusterId)
+    .sort((a, b) => b.strength - a.strength)[0]
+}
+
+function behaviorWeight(drive: string, role: string, intensity: number) {
+  const driveBoost = drive === 'hunger' || drive === 'fear' ? 1.25 : drive === 'revenge' || drive === 'dominance' ? 1.18 : 1
+  const roleBoost = role === 'scout' || role === 'raider' || role === 'challenger' ? 1.18 : role === 'guard' || role === 'elder' ? 0.9 : 1
+  return Math.max(0.18, intensity * driveBoost * roleBoost)
 }
 
 function assignedOwnedSector(node: SimulationNode, context: MovementContext) {

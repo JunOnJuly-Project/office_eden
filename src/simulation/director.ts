@@ -7,6 +7,7 @@ import {
   WAR_DURATION_TICKS,
   WILD_EVENT_COOLDOWN_TICKS,
 } from './constants'
+import { applyCreatureEvent, creatureEventMessage, shouldCreatureEvent } from './creatureBehavior'
 import { isFamineActive, isResourceConcentrated, isWarActive } from './ecology'
 import { buildResources } from './factories'
 import { appendBudgetedResources, resourceLimitFor } from './resourceBudget'
@@ -31,6 +32,7 @@ export function evaluateDirector(world: WorldState, rng: Rng): DirectorEvent | u
   if (shouldDefectionWave(world, rng)) return defectionEvent(world)
   if (shouldTerritoryExpansion(world, rng)) return expansionEvent(world, rng)
   if (shouldWildEvent(world, rng)) return wildEvent(world, rng)
+  if (shouldCreatureDirectorEvent(world, rng)) return creatureEvent(world, rng)
   if (world.metrics.dominance >= 45) return dominantEvent(world)
   if (world.metrics.stability < 46 && world.metrics.nodeCount < 90) return recoveryEvent()
   if (world.metrics.resourcePressure > 58) return droughtEvent(world)
@@ -49,6 +51,7 @@ export function applyDirectorEvent(world: WorldState, event: DirectorEvent, rng:
   if (isWildEventType(event.type)) {
     return applyWildEvent(prepared, { type: event.type, message: event.message, sector: event.sector, clusterId: event.clusterId, targetClusterId: event.targetClusterId }, rng)
   }
+  if (event.type === 'ritual-gathering' || event.type === 'internal-feud') return applyCreatureEvent(prepared, event.type, rng)
   if (event.type === 'resource-convergence') return applyResourceConvergence(prepared, event, rng)
   if (event.type === 'resource-drought') return applyResourceDrought(prepared, event, rng)
   if (event.type === 'resource-surge' && event.sector) {
@@ -112,6 +115,11 @@ function wildEvent(world: WorldState, rng: Rng): DirectorEvent {
   return chooseWildEvent(world, rng) ?? recoveryEvent()
 }
 
+function creatureEvent(world: WorldState, rng: Rng): DirectorEvent {
+  const type = shouldCreatureEvent(world, rng)
+  return type ? { type, message: creatureEventMessage(world, type) } : recoveryEvent()
+}
+
 function convergenceEvent(world: WorldState, rng: Rng): DirectorEvent {
   const sector = pick(world.sectors, rng)
   return { type: 'resource-convergence', sector, message: `Resource pocket condensed in ${sector.name}.` }
@@ -173,6 +181,11 @@ function shouldWildEvent(world: WorldState, rng: Rng) {
   const quietWorld = world.logs.filter((log) => log.type !== 'system').length < 4 && chance(rng, 0.24)
   const candidate = chooseWildEvent(world, rng)
   return Boolean(candidate) && (unstableWorld || crowdedWorld || quietWorld || chance(rng, 0.12))
+}
+
+function shouldCreatureDirectorEvent(world: WorldState, rng: Rng) {
+  if (world.tickCount < 160 || world.metrics.nodeCount < 90) return false
+  return Boolean(shouldCreatureEvent(world, rng))
 }
 
 function shouldResourceConvergence(world: WorldState, rng: Rng) {

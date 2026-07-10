@@ -34,7 +34,7 @@ export const WILD_EVENT_DURATION_TICKS = 260
 export const SNAPSHOT_SAVE_INTERVAL_TICKS = 120
 export const CHRONICLE_LIMIT = 24
 export const SEASON_DURATION_TICKS = 900
-export const STORAGE_SCHEMA_VERSION = 8
+export const STORAGE_SCHEMA_VERSION = 9
 
 export const CLUSTER_COLORS = [
   '#5b7f95',

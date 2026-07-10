@@ -1,7 +1,7 @@
 # Office Eden HANDOFF
 
 스키마: v2
-현재 브랜치: `feature/simulation/wild-ecology`
+현재 브랜치: `feature/simulation/creature-behavior`
 최근 확인일: 2026-07-10
 
 ## 1. 프로젝트 개요
@@ -16,7 +16,9 @@ Autonomous Chronicle 단계에서는 사용자 조작 없이 세계사가 읽히
 
 Territory Expansion 단계에서는 node들이 자기 영토 방어에만 머무르지 않도록 특정 종족이 frontier sector로 나아가는 `territory-expansion` Director 이벤트를 추가했습니다. 확장 캠페인 중인 종족의 일부 node와 Lead Node는 대상 sector를 향해 이동하고, 대상 영토에는 지속적인 claim pressure가 쌓입니다. Chronicle에는 해당 종족이 `Expansion Vanguard`로 표시됩니다. schema version은 7로 올라갔고, 기존 schema 6 snapshot은 새 월드로 교체됩니다.
 
-현재 Wild Ecology 단계에서는 세계가 더 자유롭고 돌발적으로 흔들리도록 5종 wild event를 추가했습니다. `wild-migration`은 종족 일부를 낯선 sector로 이동시키고, `schism`은 종족 내부를 갈라 다른 cluster로 흘려보냅니다. `anomaly-bloom`은 local variant와 이상 resource를 만들고, `resource-mutation`은 먹이 성질을 바꾸며, `leader-frenzy`는 Lead Node와 추종 node를 과격하게 흔듭니다. Chronicle mood에는 `wild`가 추가되었고 schema version은 8로 올라갔습니다.
+Wild Ecology 단계에서는 세계가 더 자유롭고 돌발적으로 흔들리도록 5종 wild event를 추가했습니다. `wild-migration`은 종족 일부를 낯선 sector로 이동시키고, `schism`은 종족 내부를 갈라 다른 cluster로 흘려보냅니다. `anomaly-bloom`은 local variant와 이상 resource를 만들고, `resource-mutation`은 먹이 성질을 바꾸며, `leader-frenzy`는 Lead Node와 추종 node를 과격하게 흔듭니다. Chronicle mood에는 `wild`가 추가되었고 schema version은 8로 올라갔습니다.
+
+현재 Creature Behavior 단계에서는 node가 더 인간/짐승처럼 비효율적이고 사회적으로 움직이도록 욕구, 역할, 기억, 냄새길, bond, faction, ritual site, internal feud를 추가했습니다. 배고픔, 공포, 소속감, 호기심, 지배욕, 휴식, 번식 충동, 복수심, 방랑 욕구가 movement vector와 resource scoring에 반영되고, cluster별 기억과 scent trail은 시간이 지나며 감쇠됩니다. Chronicle에는 Ritual Gathering, Internal Feud, Ritual Keepers, Fractious Court 상태가 표시됩니다. schema version은 9로 올라갔습니다.
 
 ## 2. 다른 PC에서 이어받기
 
@@ -48,7 +50,7 @@ npm run tauri:build
 주의:
 - 현재 검증 환경에서는 `cargo`가 없어 `npm run tauri:dev`가 `program not found`로 실패했습니다.
 - 브라우저 검증은 `http://127.0.0.1:5173/`에서 완료했습니다.
-- LocalStorage snapshot은 `schemaVersion: 8`, Deep Ecology 필드, 32x20 sector, `chronicle.climate`, `ecology.expansionUntilTick`, `ecology.wildUntilTick`, `ecology.lastDefectionTick`, node `lastSpawnTick`, territory `claimPressure`와 `occupationStyle`을 만족하지 않으면 무시하고 새 월드를 생성합니다.
+- LocalStorage snapshot은 `schemaVersion: 9`, Deep Ecology 필드, 32x20 sector, `chronicle.climate`, `creature.lastUpdatedTick`, `ecology.expansionUntilTick`, `ecology.wildUntilTick`, `ecology.lastDefectionTick`, node `lastSpawnTick`, territory `claimPressure`와 `occupationStyle`을 만족하지 않으면 무시하고 새 월드를 생성합니다.
 - 세션 시작 규칙의 `git -C ~/.Codex pull --ff-only`는 `~/.Codex`가 git 저장소가 아니라 실패했습니다.
 
 ## 3. 현재 진행 상태
@@ -57,10 +59,10 @@ npm run tauri:build
 - Vite + React + TypeScript 기반 Office Eden MVP
 - Canvas Pixel Field, Dashboard Mode, Mini Widget Mode
 - `SpeciesProfile` 8종: Blue, Olive, Amber, Violet, Rose, Teal, Slate, Khaki
-- 32x20 sector grid, node/resource spatial index, schema version 8
+- 32x20 sector grid, node/resource spatial index, schema version 9
 - resource cap 180, initial resource 120, batch size 10
 - engine/director/territory/allocate resource 공통 resource budget 적용
-- 오래된 과잉 resource snapshot 첫 tick 정리와 schema 8 리셋
+- 오래된 과잉 resource snapshot 첫 tick 정리와 schema 9 리셋
 - Resource Garden 생산량 제한과 cap 강제
 - 가장자리 wall avoidance vector와 clamp bounce 보정
 - 먹이 target이 없는 node도 guard post와 wall avoidance를 포함한 movement decision 유지
@@ -71,6 +73,11 @@ npm run tauri:build
 - Wild Ecology 5종 이벤트: wild migration, schism, anomaly bloom, resource mutation, leader frenzy
 - wild event 기반 node 이동, cluster 분열, resource 변질, variant 생성, Lead Node 광신 강화
 - Chronicle `wild` mood와 wild 종족 기억 상태
+- Creature Behavior 상태: node별 drive/role/bond/faction target, cluster별 memory, scent trail, faction, ritual site
+- hunger/fear/belonging/curiosity/dominance/rest/spawn/revenge/wanderlust가 movement vector에 반영
+- forager/guard/scout/follower/raider/challenger/elder/exile/carrier/strange 역할이 이동 성향을 분화
+- food/fear/war/home/ritual scent trail과 memory affinity가 resource scoring에 반영
+- ritual gathering과 internal feud Director 이벤트, Ritual Keepers/Fractious Court Chronicle 상태
 - movement, resource consume, pair spawn, interaction의 주변 sector 후보 기반 최적화
 - Canvas grid path 렌더링과 크기 변경 시 해상도 동기화
 - LocalStorage snapshot 저장 간격 완화
@@ -82,10 +89,10 @@ npm run tauri:build
 - Tauri v2 기본 위젯 창 설정
 
 검증 완료:
-- `npm test -- --run`: 13 files, 50 tests passed
+- `npm test -- --run`: 14 files, 55 tests passed
 - `npm run build`: 통과
 - `npm run lint`: 통과
-- 인앱 브라우저: `http://127.0.0.1:5173/`에서 Canvas 1036x994 렌더링, Dashboard/Cluster Signals/World Chronicle 표시, overflow 0건, console error 0건 확인
+- 인앱 브라우저: `http://127.0.0.1:5173/`에서 Canvas 1196x994 렌더링, Dashboard/Cluster Signals/World Chronicle/Creature Chronicle 텍스트 표시, overflow 0건, console error 0건 확인
 
 블로커:
 - 로컬 환경에 Rust/Cargo가 없어 Tauri 데스크톱 창 실행은 미검증입니다.
@@ -108,7 +115,7 @@ npm run tauri:build
 ## 5. 공개 체크리스트
 
 - [x] `git status --porcelain` 확인
-- [x] 현재 브랜치가 `feature/simulation/wild-ecology`인지 확인
+- [x] 현재 브랜치가 `feature/simulation/creature-behavior`인지 확인
 - [x] `npm test -- --run` 실행
 - [x] `npm run build` 실행
 - [x] `npm run lint` 실행
@@ -128,3 +135,4 @@ npm run tauri:build
 - Autonomous Chronicle 계획: `docs/plans/office-eden-autonomous-chronicle-plan.md`
 - Territory Expansion 계획: `docs/plans/office-eden-territory-expansion-plan.md`
 - Wild Ecology 계획: `docs/plans/office-eden-wild-ecology-plan.md`
+- Creature Behavior 계획: `docs/plans/office-eden-creature-behavior-plan.md`

@@ -1,5 +1,15 @@
 # 변경 이력
 
+## 0.11.0 - 2026-07-10
+
+- 점들이 더 인간/짐승처럼 보이도록 `Creature Behavior` 행동 레이어를 추가했습니다.
+- node별 `DriveState`와 `RoleState`를 추가해 배고픔, 공포, 소속감, 호기심, 지배욕, 휴식, 번식 충동, 복수심, 방랑 욕구가 movement에 반영됩니다.
+- cluster별 `MemoryMap`을 추가해 선호 sector, 공포 sector, 원한 cluster, sanctuary 기억이 누적되고 감쇠됩니다.
+- food/fear/war/home/ritual `ScentTrail`을 추가해 먹이 냄새, 공포 흔적, 전쟁 흔적, 고향 신호, 의식 신호가 resource scoring과 이동 vector에 반영됩니다.
+- bond, faction, ritual site, internal feud를 추가해 같은 종족 안에서도 결속, 파벌, 의식, 내분이 발생합니다.
+- Chronicle에 Ritual Gathering, Internal Feud, Ritual Keepers, Fractious Court 상태를 표시합니다.
+- creature behavior state를 위해 schema version을 9로 올리고 회귀 테스트를 추가했습니다.
+
 ## 0.10.0 - 2026-07-10
 
 - 예측 불가능성을 높이기 위해 `Wild Ecology` 돌발 사건 계층을 추가했습니다.

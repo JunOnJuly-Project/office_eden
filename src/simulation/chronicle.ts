@@ -47,6 +47,8 @@ function nextEntries(world: WorldState, didSeasonChange: boolean) {
 function chronicleEntry(world: WorldState, didSeasonChange: boolean): ChronicleEntry {
   if (didSeasonChange) return seasonEntry(world)
   if (world.ecology.wildUntilTick > world.tickCount && world.ecology.wildKind) return wildEntry(world)
+  if (hasFeudingFaction(world)) return creatureEntry(world, 'feud')
+  if (hasActiveRitual(world)) return creatureEntry(world, 'ritual')
   const leader = leaderSpotlightsFor(world)[0]
   if (leader) return entry(world.tickCount, 'growth', leader.title, `${clusterCode(world, leader.clusterId)} follows ${leader.nodeId}: ${leader.reason}.`, leader.clusterId)
   return entry(world.tickCount, 'quiet', 'Low Signal', 'The field held its shape without a major rupture.')
@@ -76,6 +78,8 @@ function memoryFor(cluster: Cluster, world: WorldState): SpeciesMemory {
 function memoryTitle(cluster: Cluster, world: WorldState) {
   if (cluster.population <= 0) return 'Vanished Lineage'
   if (world.ecology.wildClusterId === cluster.id && world.ecology.wildUntilTick > world.tickCount) return wildMemoryTitle(world.ecology.wildKind)
+  if (world.creature.ritualSites.some((site) => site.clusterId === cluster.id && site.expiresAtTick > world.tickCount)) return 'Ritual Keepers'
+  if (world.creature.factions.some((faction) => faction.clusterId === cluster.id && faction.pressure - faction.loyalty > 18)) return 'Fractious Court'
   if (world.ecology.expansionClusterId === cluster.id && world.ecology.expansionUntilTick > world.tickCount) return 'Expansion Vanguard'
   if (cluster.variantLineages.length > 0) return 'Variant House'
   if (cluster.territoryIds.length >= 3) return 'Border Keepers'
@@ -114,10 +118,36 @@ function moodFor(world: WorldState): WorldMood {
   if (world.ecology.warUntilTick > world.tickCount) return 'warring'
   if (world.ecology.expansionUntilTick > world.tickCount) return 'warring'
   if (world.ecology.wildUntilTick > world.tickCount) return 'wild'
+  if (hasFeudingFaction(world)) return 'warring'
   if (world.ecology.famineUntilTick > world.tickCount || world.metrics.resourcePressure > 62) return 'hungry'
   if (world.logs.some((log) => log.type === 'variant-detected' || log.type === 'assimilation-wave')) return 'volatile'
   if (world.metrics.stability < 56) return 'scarred'
   return 'settled'
+}
+
+function creatureEntry(world: WorldState, kind: 'ritual' | 'feud'): ChronicleEntry {
+  if (kind === 'ritual') {
+    const site = activeRitual(world)
+    return entry(world.tickCount, 'growth', 'Ritual Gathering', `${clusterCode(world, site?.clusterId ?? '-')}: ${site?.kind ?? 'lead-rite'} strengthened a local memory.`, site?.clusterId, site?.sectorId)
+  }
+  const faction = feudingFaction(world)
+  return entry(world.tickCount, 'conflict', 'Internal Feud', `${clusterCode(world, faction?.clusterId ?? '-')}: ${faction?.doctrine ?? 'challenger-ring'} pressure began splitting the lineage.`, faction?.clusterId)
+}
+
+function hasActiveRitual(world: WorldState) {
+  return Boolean(activeRitual(world))
+}
+
+function hasFeudingFaction(world: WorldState) {
+  return Boolean(feudingFaction(world))
+}
+
+function activeRitual(world: WorldState) {
+  return world.creature.ritualSites.find((site) => site.expiresAtTick > world.tickCount && site.strength > 42)
+}
+
+function feudingFaction(world: WorldState) {
+  return world.creature.factions.find((faction) => faction.pressure - faction.loyalty > 18)
 }
 
 function wildEntry(world: WorldState): ChronicleEntry {

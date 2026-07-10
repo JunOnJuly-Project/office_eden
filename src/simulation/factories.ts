@@ -11,6 +11,7 @@ import {
   WORLD_WIDTH,
 } from './constants'
 import { createInitialChronicle } from './chronicle'
+import { createInitialCreatureBehavior } from './creatureBehavior'
 import { climateForSector, enrichResource, spawnResourceForSector } from './resourceEcology'
 import { nextInt, nextRange, pick, type Rng } from './rng'
 import { createNativeTrait, SPECIES_PROFILES, type SpeciesProfile } from './species'
@@ -37,6 +38,7 @@ export function buildInitialWorld(seed: string, rng: Rng): WorldState {
     territories: [],
     ecology: { famineUntilTick: 0, warUntilTick: 0, expansionUntilTick: 0, wildUntilTick: 0, concentrationUntilTick: 0, lastDefectionTick: 0, lastExpansionTick: 0, lastWildTick: 0 },
     chronicle: createInitialChronicle(),
+    creature: createInitialCreatureBehavior(),
     logs: [systemLog(now, 'Boot phase initialized.')],
     metrics: emptyMetrics,
     records: { dailySummaries: [] },

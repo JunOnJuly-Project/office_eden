@@ -26,6 +26,11 @@ export type SeasonId = 'bloom' | 'dry' | 'storm' | 'cold'
 export type WildEventKind = 'wild-migration' | 'schism' | 'anomaly-bloom' | 'resource-mutation' | 'leader-frenzy'
 export type WorldMood = 'settled' | 'hungry' | 'warring' | 'volatile' | 'scarred' | 'wild'
 export type ChronicleTone = 'quiet' | 'growth' | 'crisis' | 'conflict' | 'mutation'
+export type CreatureDrive = 'hunger' | 'fear' | 'belonging' | 'curiosity' | 'dominance' | 'rest' | 'spawn' | 'revenge' | 'wanderlust'
+export type CreatureRole = 'forager' | 'guard' | 'scout' | 'follower' | 'raider' | 'challenger' | 'elder' | 'exile' | 'carrier' | 'strange'
+export type ScentKind = 'food' | 'fear' | 'war' | 'home' | 'ritual'
+export type FactionDoctrine = 'leader-loyal' | 'border-guard' | 'hunger-band' | 'wander-cult' | 'splinter-pact' | 'challenger-ring'
+export type RitualKind = 'lead-rite' | 'mourning-field' | 'hunger-dance' | 'mutation-vigil' | 'border-oath'
 export type EventType =
   | 'resource-surge'
   | 'resource-drought'
@@ -52,6 +57,8 @@ export type EventType =
   | 'alliance-formed'
   | 'raid-detected'
   | 'absorption-detected'
+  | 'ritual-gathering'
+  | 'internal-feud'
 
 export type ClimateState = {
   season: SeasonId
@@ -266,6 +273,67 @@ export type InteractionOutcome = {
   traitIds: string[]
 }
 
+export type NodeBehaviorState = {
+  nodeId: string
+  drive: CreatureDrive
+  driveIntensity: number
+  role: CreatureRole
+  bondNodeId?: string
+  factionId?: string
+  targetSectorId?: string
+  targetClusterId?: string
+  lastUpdatedTick: number
+}
+
+export type ClusterMemory = {
+  clusterId: string
+  sectorAffinities: Record<string, number>
+  sectorFears: Record<string, number>
+  grudges: Record<string, number>
+  sanctuaries: Record<string, number>
+  lastUpdatedTick: number
+}
+
+export type ScentTrail = {
+  id: string
+  kind: ScentKind
+  sectorId: string
+  clusterId?: string
+  targetClusterId?: string
+  strength: number
+  expiresAtTick: number
+}
+
+export type Faction = {
+  id: string
+  clusterId: string
+  leaderNodeId: string
+  doctrine: FactionDoctrine
+  memberNodeIds: string[]
+  pressure: number
+  loyalty: number
+  createdAtTick: number
+}
+
+export type RitualSite = {
+  id: string
+  kind: RitualKind
+  sectorId: string
+  clusterId: string
+  strength: number
+  expiresAtTick: number
+  leadNodeId?: string
+}
+
+export type CreatureBehaviorState = {
+  nodeStates: Record<string, NodeBehaviorState>
+  memories: Record<string, ClusterMemory>
+  scentTrails: ScentTrail[]
+  factions: Faction[]
+  ritualSites: RitualSite[]
+  lastUpdatedTick: number
+}
+
 export type Metrics = {
   nodeCount: number
   clusterCount: number
@@ -348,6 +416,7 @@ export type WorldState = {
   territories: Territory[]
   ecology: EcologyState
   chronicle: ChronicleState
+  creature: CreatureBehaviorState
   logs: ActivityLogEntry[]
   metrics: Metrics
   records: Records
